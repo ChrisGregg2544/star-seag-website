@@ -83,6 +83,25 @@
     .nav-signout { background: rgba(239,68,68,.2); color: #fff; border: 2px solid rgba(239,68,68,.4); }
     .nav-signout:hover { background: rgba(239,68,68,.35); }
 
+    /* Leave-session confirm. Inline display:none hides it until Exit is clicked.
+       Author display:flex would otherwise override the hidden state. */
+    .exit-modal {
+      position: fixed; inset: 0; z-index: 1000;
+      background: rgba(0,0,0,.55);
+      align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .exit-modal-card {
+      background: #fff; border-radius: 20px;
+      border: 2px solid var(--cream-border);
+      box-shadow: 0 12px 40px rgba(0,0,0,.25);
+      padding: 28px 24px 22px; max-width: 420px; width: 100%;
+      text-align: center;
+    }
+    .exit-modal-card h2 { font-size: 1.35rem; font-weight: 900; color: var(--text-dark); margin-bottom: 8px; }
+    .exit-modal-card p { font-size: .95rem; font-weight: 700; color: var(--text-mid); line-height: 1.5; margin-bottom: 18px; }
+    .exit-modal-actions { display: flex; flex-direction: column; gap: 10px; }
+
     /* ── WRAPPER ── */
     .study-wrap { width: 100%; max-width: 780px; margin: 0 auto; padding: 20px 16px 60px; }
 
@@ -473,19 +492,19 @@
     <span id="nav-student-name" style="font-size:.82rem;font-weight:700;color:rgba(255,255,255,.9);margin-left:4px;"></span>
   </a>
   <div class="nav-right">
-    <a class="nav-btn nav-exit" href="dashboard.html">✕ Exit</a>
+    <a class="nav-btn nav-exit" id="nav-exit" href="dashboard.html" onclick="return requestExit(event)">✕ Exit</a>
     <button class="nav-btn nav-signout" onclick="signOut()">Sign Out</button>
   </div>
 </nav>
 
 <div class="study-wrap">
 
-<div class="progress-section" id="progress-section">
+<div class="progress-section" id="progress-section" style="display:none;">
   <div class="progress-meta">
-    <div class="progress-label">Question <span id="q-current">1</span> of <span id="q-total">10</span></div>
+    <div class="progress-label">Question <span id="q-current"></span> of <span id="q-total"></span></div>
     <div class="progress-label" id="track-badge"></div>
   </div>
-  <div class="progress-track"><div class="progress-fill" id="progress-fill" style="width:10%;"></div></div>
+  <div class="progress-track"><div class="progress-fill" id="progress-fill" style="width:0%;"></div></div>
   <div class="progress-dots" id="progress-dots"></div>
   <div class="score-row">
     <div class="score-chip"><div class="dot" style="background:#58CC02;"></div><span id="score-correct">0 correct</span></div>
@@ -587,7 +606,7 @@
     <div class="results-sub" id="res-sub">Here's how you did this session.</div>
   </div>
   <div class="results-score-bar">
-    <div style="text-align:center"><div class="results-score-num" id="res-fraction">0/10</div><div class="results-score-label">Score</div></div>
+    <div style="text-align:center"><div class="results-score-num" id="res-fraction"></div><div class="results-score-label">Score</div></div>
     <div class="results-score-divider"></div>
     <div style="text-align:center"><div class="results-score-num" id="res-pct2">0%</div><div class="results-score-label">Accuracy</div></div>
     <div class="results-score-divider"></div>
@@ -644,6 +663,17 @@
     <div class="star-footer-bottom-links"><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms of Service</a><a href="mailto:staraitutor.support@gmail.com">Support</a><a href="https://www.facebook.com/share/1DGKfvGo9b/" target="_blank" rel="noopener">Facebook</a></div>
   </div>
 </footer>
+
+<div id="exit-modal" class="exit-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="exit-modal-title" onclick="if (event.target === this) cancelExit()">
+  <div class="exit-modal-card">
+    <h2 id="exit-modal-title">Leave this practice?</h2>
+    <p>You will go back to the dashboard. Answers from this session are saved when you finish it.</p>
+    <div class="exit-modal-actions">
+      <button type="button" class="btn-complete-primary" id="exit-keep" onclick="cancelExit()">Keep practising</button>
+      <button type="button" class="btn-complete-secondary" id="exit-leave" onclick="confirmExit()">Leave</button>
+    </div>
+  </div>
+</div>
 
 <script>
 /* ════════════════════════════════
@@ -1096,6 +1126,9 @@ async function startStudy(topic) {
   document.getElementById('results-panel').classList.remove('visible');
   document.getElementById('complete-screen').classList.remove('visible');
   document.getElementById('review-screen').style.display = 'none';
+  // Write the real length before the bar is shown, so P7 never flashes "of 10".
+  syncSessionCounter(1);
+  buildProgressPips();
   document.getElementById('progress-section').style.display = '';
   document.getElementById('question-card').style.display = '';
 
@@ -1354,9 +1387,7 @@ function loadQuestion(idx) {
 
   // Progress bar — uses global position across all batches
   const globalIdx = batchOffset + idx;
-  document.getElementById('q-current').textContent    = globalIdx + 1;
-  document.getElementById('q-total').textContent      = MAX_QUESTIONS;
-  document.getElementById('progress-fill').style.width = ((globalIdx + 1) / MAX_QUESTIONS * 100) + '%';
+  syncSessionCounter(globalIdx + 1);
 
   for (let g = 0; g < MAX_QUESTIONS; g++) {
     const pip = document.getElementById('pip-' + g);
@@ -2126,6 +2157,46 @@ function goToSignup() {
 function goToDashboard() {
   window.location.href = 'dashboard.html';
 }
+
+// One place that writes "Question n of N" and the bar. N is the session
+// length chosen in startStudy (15 for P7, 10 for P6), never a placeholder.
+function syncSessionCounter(questionNumber) {
+  const total = MAX_QUESTIONS;
+  const n = questionNumber || 1;
+  const currentEl = document.getElementById('q-current');
+  const totalEl = document.getElementById('q-total');
+  const fill = document.getElementById('progress-fill');
+  if (currentEl) currentEl.textContent = String(n);
+  if (totalEl) totalEl.textContent = total ? String(total) : '';
+  if (fill && total > 0) fill.style.width = ((n / total) * 100) + '%';
+}
+
+// Exit is a real link so it still works if this script fails to load.
+// When the script is running, hold the click and ask first. Study does not
+// keep a half-finished sprint — saveSessionToSupabase runs only when the
+// session is finished — so leaving does not skip a save.
+function requestExit(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const modal = document.getElementById('exit-modal');
+  if (!modal) {
+    window.location.href = 'dashboard.html';
+    return false;
+  }
+  modal.style.display = 'flex';
+  const keep = document.getElementById('exit-keep');
+  if (keep) keep.focus();
+  return false;
+}
+function cancelExit() {
+  const modal = document.getElementById('exit-modal');
+  if (modal) modal.style.display = 'none';
+}
+function confirmExit() {
+  window.location.href = 'dashboard.html';
+}
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') cancelExit();
+});
 
 async function signOut() {
   await sb.auth.signOut();
