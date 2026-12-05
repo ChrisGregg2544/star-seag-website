@@ -43,20 +43,20 @@
 ### Hero Section
 - Headline: "The AI Tutor That Grows With Your Child"
 - Sub: "Personalised Transfer Test Preparation from P6 Foundations to P7 Exam Mastery"
-- Button 1 (primary, orange): "START FREE TRIAL — No Card Required"
-- Button 2 (secondary, outline): "Try 2 Free Mini Mocks — No Sign Up Needed"
-- Social proof: "★★★★★ Trusted by P6 & P7 families across Northern Ireland"
+- Button 1 (primary, orange): "START FREE TRIAL"
+- Button 2 (secondary, outline): "Try 2 Free Mini Mocks — No Card Needed"
+- Line under the buttons: "Built for the NI SEAG Transfer Test, P6 & P7" (no star rating)
 
 ### How It Works Section
 Three steps:
 1. Take 3 Mini Mocks — STAR assesses your child
 2. Get a personalised study plan
-3. Practice daily and watch scores improve
+3. Practice with short sessions, instant feedback, and AI marking
 
 ### Pricing Section
-- £15/month first child
+- £14.99/month first child (1499 pence, inline checkout amount)
 - £10/month each additional child
-- 7-day free trial, no card required
+- 7-day free trial. Checkout collects a card. The 2 guest Mini Mocks do not.
 
 ### Footer
 - Support | Privacy Policy | Terms of Service | Facebook
@@ -98,7 +98,7 @@ Simple one-screen form:
 ### Signup Prompt Screen (after Mock 2 — guest)
 Full screen prompt:
 - "🎉 Almost there! Sign up free and complete one final Mini Mock — STAR will build your personalised training plan in minutes."
-- "7-day free trial · No card required"
+- "7-day free trial · then £14.99/month · cancel anytime"
 - Button 1: "Continue with Google" → Google OAuth
 - Button 2: "Sign up with email" → signup.html
 - Small link: "Maybe later" → back to landing page
