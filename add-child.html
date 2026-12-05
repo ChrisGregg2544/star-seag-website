@@ -311,8 +311,13 @@ let accessToken  = null;
     const extraCount    = Array.isArray(additionalChildren) ? additionalChildren.length : 0;
     // A subscribed parent always has at least one child from onboarding
     const totalExisting = isSubscribed ? 1 + extraCount : extraCount;
-    // Price after adding this child
-    const newPrice      = 15 + totalExisting * 10;
+    // Price after adding this child: £14.99 first child + £10 each extra
+    const gbp = (pence) => {
+      const pounds = Math.trunc(pence / 100);
+      const pennies = Math.abs(pence % 100);
+      return pennies === 0 ? String(pounds) : pounds + '.' + String(pennies).padStart(2, '0');
+    };
+    const newPrice      = gbp(1499 + totalExisting * 1000);
 
     const infoEl = document.getElementById('pricing-info');
     if (!isSubscribed) {
@@ -323,7 +328,7 @@ let accessToken  = null;
       infoEl.innerHTML = `Adding another child will add <strong>£10/month</strong> to your subscription, bringing your total to <strong>£${newPrice}/month</strong>.`;
     } else {
       // Two or more existing children
-      const currentPrice = 15 + (totalExisting - 1) * 10;
+      const currentPrice = gbp(1499 + (totalExisting - 1) * 1000);
       infoEl.innerHTML =
         `You currently have <strong>${totalExisting} children</strong> on your subscription ` +
         `(<strong>£${currentPrice}/month</strong>). Adding another child will update your subscription to ` +

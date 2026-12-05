@@ -277,7 +277,7 @@ fractions_decimals, measurement, statistics, algebra_sequences
 
 ## COMPLETED THIS SESSION (28 April 2026)
 
-- ✅ Stripe parent billing — FIXED end-to-end (£15 first child + £10 each additional; dynamic price_data inline, no pre-created price IDs)
+- ✅ Stripe parent billing — FIXED end-to-end (dynamic price_data inline, no pre-created price IDs). First child is now £14.99 (1499 pence) + £10 each additional.
 - ✅ Dynamic pricing display — pricing.html now fetches child count and shows live calculated price + breakdown
 - ✅ Pricing transparency on add-child.html — info box before form showing current cost and new cost after adding; success message shows new monthly amount
 - ✅ Stripe webhook database sync — FIXED (was using NEXT_PUBLIC_SUPABASE_URL which wasn't set → silent 500; now writes to BOTH profiles AND parent_subscriptions on every event)
@@ -295,7 +295,7 @@ fractions_decimals, measurement, statistics, algebra_sequences
 - **Question bank**: 1,167 validated questions across all topics
 - **Test account**: 7 children linked, £75/month subscription (trialing)
 - **All core features working**: mock, study, paywall, billing, parent dashboard, AI insights, recommendations
-- **Billing**: Per-child pricing live on Stripe test keys — £15 + £10/child
+- **Billing**: Per-child pricing — £14.99 first child + £10 each additional (inline Stripe amount, 1499 pence)
 - **API endpoints**: create-checkout, stripe-webhook, check-subscription, get-parent-stats, add-child, save-session, mark-written all operational
 - **Known limit**: Supabase REST caps question_results at 1,000 rows — sufficient for ~50 sprints per child; not a concern pre-launch
 
@@ -659,7 +659,7 @@ Target: 250 per combination = 6,000 questions total
 ## Marketing & Launch (May 2026)
 
 ### Question Bank Stats
-- **10,582 active validated questions** across 12 categories × P6 + P7
+- About **1,167** validated questions (public copy: "1,000+ SEAG-style questions"). Do not claim 10,000+.
 - Categories: punctuation, grammar, spelling, vocabulary, comprehension_mc, comprehension_written, arithmetic, geometry, fractions_decimals, measurement, statistics, algebra_sequences
 
 ### Core Feature List
@@ -674,8 +674,7 @@ Target: 250 per combination = 6,000 questions total
 - **STAR Chat** — SEAG-restricted AI help chatbot (Claude, strict topic guardrails)
 
 ### Marketing Lines
-- "10,000+ unique questions — more than your child can answer in two years"
-- Positions STAR as the deepest SEAG question bank available
+- "1,000+ SEAG-style questions" — do not claim 10,000+, a star rating, or reviews until real ones exist
 - Do not say "powered by Claude" or mention Anthropic anywhere on student-facing pages
 
 ### Outstanding Launch Tasks
