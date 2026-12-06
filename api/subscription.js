@@ -173,7 +173,10 @@ async function handleCreate(req, res) {
   }
 
   const totalChildren = Math.max(1, childCount);
-  const amountPence   = 1500 + Math.max(0, totalChildren - 1) * 1000;
+  // First child £14.99, then £10 per extra child. This inline amount is what
+  // checkout charges. STRIPE_PRICE_ID is only used to look up the product;
+  // if that lookup fails, checkout falls back to the Price ID's own amount.
+  const amountPence   = 1499 + Math.max(0, totalChildren - 1) * 1000;
   const amountGbp     = (amountPence / 100).toFixed(2);
   console.log(`[subscription/create] childCount:${childCount} → £${amountGbp}/month`);
 

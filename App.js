@@ -223,7 +223,7 @@ export default function StarLanding() {
         </div>
         <div ref={heroRef} style={{maxWidth:1140,margin:"0 auto",padding:"130px 32px 90px",position:"relative",zIndex:2,width:"100%"}}>
           <div style={{maxWidth:720}}>
-            <div className={`fu d1 ${heroInView?"vis":""}`}><span className="pill">Northern Ireland's Premier SEAG Preparation</span></div>
+            <div className={`fu d1 ${heroInView?"vis":""}`}><span className="pill">SEAG Transfer Test Prep for Northern Ireland</span></div>
             <h1 className={`fd htitle fu d2 ${heroInView?"vis":""}`} style={{fontSize:"3.7rem",lineHeight:1.1,fontWeight:900,marginTop:28,marginBottom:10}}>
               The AI Tutor That<br/><span style={{color:GOLD,fontStyle:"italic"}}>Grows With</span><br/>Your Child.
             </h1>
@@ -232,11 +232,10 @@ export default function StarLanding() {
             </p>
             <div className={`fu d4 ${heroInView?"vis":""}`} style={{display:"flex",alignItems:"center",gap:20,flexWrap:"wrap"}}>
               <button className="cta-btn" style={{padding:"17px 44px",borderRadius:9,fontSize:".93rem"}}>Start Free Trial</button>
-              <span className="fb" style={{fontSize:".78rem",color:"rgba(255,255,255,.36)",letterSpacing:".04em"}}>No card required · Cancel anytime</span>
+              <span className="fb" style={{fontSize:".78rem",color:"rgba(255,255,255,.36)",letterSpacing:".04em"}}>7-day trial · Cancel anytime</span>
             </div>
-            <div className={`fu d5 ${heroInView?"vis":""}`} style={{marginTop:50,display:"flex",gap:7,alignItems:"center"}}>
-              {[...Array(5)].map((_,i)=><StarIcon key={i} size={14} filled />)}
-              <span className="fb" style={{fontSize:".78rem",color:"rgba(255,255,255,.4)",marginLeft:8}}>Trusted by P6 &amp; P7 families across Northern Ireland</span>
+            <div className={`fu d5 ${heroInView?"vis":""}`} style={{marginTop:50}}>
+              <span className="fb" style={{fontSize:".78rem",color:"rgba(255,255,255,.4)"}}>Built for the NI SEAG Transfer Test, P6 &amp; P7</span>
             </div>
           </div>
         </div>
@@ -251,7 +250,7 @@ export default function StarLanding() {
             {[
               {n:56,s:"",label:"Questions per Mock",sub:"Full SEAG format"},
               {n:10,s:"",label:"Questions per Sprint",sub:"P6 Foundation Track"},
-              {n:100,s:"%",label:"Verified Accuracy",sub:"Every sum solved first"},
+              {n:1000,s:"+",label:"SEAG-style questions",sub:"P6 and P7 practice"},
               {n:2,s:"",label:"Adaptive Tracks",sub:"The Builder & Executor"},
             ].map((s,i)=>(
               <div key={i} className="card" style={{padding:"24px 20px",textAlign:"center"}}>
@@ -339,7 +338,7 @@ export default function StarLanding() {
             {/* P7 EXECUTOR */}
             <div className={`tc7 fu d3 ${tracksInView?"vis":""}`} style={{padding:"46px 42px",position:"relative",overflow:"hidden"}}>
               <div style={{position:"absolute",top:20,right:20,background:`linear-gradient(135deg,${GOLD},${GOLD_LIGHT})`,color:NAVY,fontFamily:"'Lato',sans-serif",fontSize:".64rem",fontWeight:900,letterSpacing:".1em",textTransform:"uppercase",padding:"4px 11px",borderRadius:5}}>
-                Most Popular
+                Exam year
               </div>
               <div style={{position:"absolute",top:-50,right:-50,width:220,height:220,background:"radial-gradient(circle,rgba(201,168,76,.08) 0%,transparent 70%)",borderRadius:"50%",pointerEvents:"none"}} />
               <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:8}}>
@@ -507,9 +506,9 @@ export default function StarLanding() {
         <div style={{position:"absolute",inset:0,pointerEvents:"none",background:"radial-gradient(ellipse at 50% 50%,rgba(201,168,76,.04) 0%,transparent 62%)"}} />
         <div style={{maxWidth:1000,margin:"0 auto",position:"relative"}}>
           <div className={`fu d1 ${accInView?"vis":""}`} style={{textAlign:"center",marginBottom:60}}>
-            <span className="pill">The Accuracy Mandate</span>
+            <span className="pill">How questions are checked</span>
             <h2 className="fd stitle" style={{fontSize:"2.5rem",fontWeight:700,marginTop:22,marginBottom:16,lineHeight:1.15}}>
-              Ironclad Accuracy.<br/><span style={{color:GOLD,fontStyle:"italic"}}>No Exceptions.</span>
+              Checked Before<br/><span style={{color:GOLD,fontStyle:"italic"}}>Practice.</span>
             </h2>
             <div className="divc" />
           </div>
@@ -519,20 +518,20 @@ export default function StarLanding() {
               <div style={{border:"1px solid rgba(201,168,76,.28)",borderRadius:18,padding:"40px 36px",background:"linear-gradient(160deg,rgba(201,168,76,.06) 0%,transparent 100%)"}}>
                 <div style={{fontSize:"3.2rem",marginBottom:16}}>🔐</div>
                 <h3 className="fd" style={{fontSize:"1.42rem",fontWeight:700,marginBottom:15,color:GOLD,lineHeight:1.25}}>
-                  We Solve Every Sum Before Your Child Sees It
+                  Questions Are Reviewed Before Practice
                 </h3>
                 <p className="fb" style={{color:"rgba(255,255,255,.6)",lineHeight:1.82,fontSize:".9rem"}}>
-                  Our AI solves every single maths problem and double-checks every grammar rule internally — before the question ever reaches the student. If the answer isn't provably correct, the question doesn't appear.
+                  Maths and English questions are checked before they are stored for students. That check reduces mistakes. It does not guarantee every question is perfect — if you spot one, tell us and we will correct it.
                 </p>
               </div>
             </div>
 
             <div className={`fu d3 ${accInView?"vis":""}`}>
               {[
-                {title:"Zero-Error Logic", body:"Our AI solves every single maths problem and double-checks every grammar rule internally before the student ever sees it."},
-                {title:"Human-Verified Standards", body:"Every question is original and generated specifically to meet the official SEAG specification — not recycled from generic question banks."},
+                {title:"Reviewed before practice", body:"Maths and English questions are checked before students see them. That reduces mistakes. It is not a promise that every question is perfect."},
+                {title:"Written for SEAG practice", body:"Questions are written for the SEAG Transfer Test style used by P6 and P7 pupils in Northern Ireland."},
                 {title:"Explained, Not Just Marked", body:"Students see a clear step-by-step solution for every answer — right or wrong — so real learning happens every session."},
-                {title:"Zero Tolerance Policy", body:"A wrong answer in a tutor app erodes trust. That's why our accuracy commitment is absolute, not aspirational."},
+                {title:"Tell us if something looks wrong", body:"A wrong answer in a tutor app is a problem. If a question or explanation looks incorrect, contact support and we will review it."},
               ].map((item,i)=>(
                 <div key={i} style={{display:"flex",alignItems:"flex-start",gap:13,padding:"18px 0",borderBottom:i<3?"1px solid rgba(201,168,76,.1)":"none"}}>
                   <div style={{width:30,height:30,borderRadius:7,flexShrink:0,background:"rgba(201,168,76,.1)",border:"1px solid rgba(201,168,76,.2)",display:"flex",alignItems:"center",justifyContent:"center",marginTop:2}}>
@@ -551,24 +550,12 @@ export default function StarLanding() {
 
       <div className="gold-line" />
 
-      {/* TESTIMONIALS */}
+      {/* POSITIONING — no reviews yet, so no testimonials */}
       <section style={{padding:"80px 32px"}}>
-        <div style={{maxWidth:1140,margin:"0 auto"}}>
-          <div style={{textAlign:"center",marginBottom:46}}><span className="pill">What Parents Are Saying</span></div>
-          <div className="thrc" style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:20}}>
-            {[
-              {quote:"My daughter looks forward to her STAR sessions now. The Detective Hints make mistakes feel like a puzzle, not a failure.", name:"Sarah M.", loc:"Belfast"},
-              {quote:"The Parent Dashboard is brilliant. I finally know exactly which topics to focus on, not just a vague sense that 'maths needs work'.", name:"Declan O.", loc:"Derry / Londonderry"},
-              {quote:"My son sat the real SEAG feeling properly prepared for the first time. The full-length mocks made all the difference to his stamina.", name:"Claire B.", loc:"Ballymena"},
-            ].map((t,i)=>(
-              <div key={i} className="card" style={{padding:"28px 24px"}}>
-                <div style={{display:"flex",gap:3,marginBottom:14}}>{[...Array(5)].map((_,j)=><StarIcon key={j} size={13} filled />)}</div>
-                <p className="fb" style={{fontSize:".86rem",color:"rgba(255,255,255,.64)",lineHeight:1.8,marginBottom:20,fontStyle:"italic"}}>"{t.quote}"</p>
-                <div className="fb" style={{fontWeight:700,fontSize:".86rem"}}>{t.name}</div>
-                <div className="fb" style={{fontSize:".74rem",color:"rgba(255,255,255,.34)",letterSpacing:".05em"}}>{t.loc}</div>
-              </div>
-            ))}
-          </div>
+        <div style={{maxWidth:720,margin:"0 auto",textAlign:"center"}}>
+          <p className="fb" style={{fontSize:"1rem",color:"rgba(255,255,255,.64)",lineHeight:1.8}}>
+            Built for the NI SEAG Transfer Test, P6 &amp; P7.
+          </p>
         </div>
       </section>
 
@@ -583,12 +570,12 @@ export default function StarLanding() {
             Give Your Child the<br/><span style={{color:GOLD,fontStyle:"italic"}}>Best Possible Start.</span>
           </h2>
           <p className="fb" style={{color:"rgba(255,255,255,.5)",fontSize:"1rem",lineHeight:1.8,marginBottom:50}}>
-            Join families across Northern Ireland who have chosen a smarter, more confident path to SEAG success. Start your free trial today — no commitment required.
+            Personalised SEAG practice for P6 and P7. Start a 7-day trial — cancel anytime before you are billed.
           </p>
           <button className="cta-btn" style={{padding:"20px 58px",borderRadius:10,fontSize:"1rem"}}>Start Free Trial</button>
-          <div className="fb" style={{marginTop:18,fontSize:".76rem",color:"rgba(255,255,255,.26)",letterSpacing:".05em"}}>Free for 7 days · No credit card · Cancel anytime</div>
+          <div className="fb" style={{marginTop:18,fontSize:".76rem",color:"rgba(255,255,255,.26)",letterSpacing:".05em"}}>Free for 7 days · Cancel anytime</div>
           <div style={{display:"flex",justifyContent:"center",gap:26,marginTop:44,flexWrap:"wrap"}}>
-            {["SEAG Aligned","Parent Dashboard","100% Verified","Detective Hints"].map(t=>(
+            {["SEAG practice","Parent Dashboard","1,000+ questions","Detective Hints"].map(t=>(
               <div key={t} className="fb" style={{display:"flex",alignItems:"center",gap:5,fontSize:".76rem",color:"rgba(255,255,255,.38)"}}>
                 <CheckIcon size={13} /> {t}
               </div>

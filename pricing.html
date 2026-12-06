@@ -172,11 +172,6 @@
       padding: 14px 28px 12px;
       display: flex; align-items: center; justify-content: space-between;
     }
-    .popular-tag {
-      background: #fff; color: var(--orange);
-      font-size: .65rem; font-weight: 900; letter-spacing: .1em;
-      text-transform: uppercase; padding: 4px 12px; border-radius: 999px;
-    }
     .plan-name {
       font-size: .7rem; font-weight: 900; letter-spacing: .12em;
       text-transform: uppercase; color: rgba(255,255,255,.85);
@@ -348,7 +343,7 @@
       </svg>
       Northern Ireland's Transfer Test Tutor
     </div>
-    <h1 class="hero-title">Unlimited Practice.<br><span>Exam-Ready</span> in Weeks.</h1>
+    <h1 class="hero-title">Unlimited Practice.<br>For <span>P6 &amp; P7</span>.</h1>
     <p class="hero-sub">AI-powered questions, instant feedback, and personalised coaching for P6 &amp; P7 students preparing for the Transfer Test.</p>
   </div>
 
@@ -359,7 +354,7 @@
 
   <!-- Free trial exhausted message -->
   <div class="free-limit-banner" id="free-limit-banner">
-    <strong>You've used your 2 free Mini Mocks</strong>
+    <strong>You've used your 3 free sessions</strong>
     <span>Subscribe to keep practising — your first 7 days are completely free.</span>
   </div>
 
@@ -377,13 +372,12 @@
     <div class="pricing-card" id="pricing-card">
       <div class="pricing-card-header">
         <div class="plan-name">Premium Plan</div>
-        <div class="popular-tag">Most Popular</div>
       </div>
       <div class="pricing-card-body">
         <div class="plan-title">STAR AI Tutor</div>
         <div class="price-row">
           <span class="price-currency">£</span>
-          <span class="price-amount" id="price-amount">15</span>
+          <span class="price-amount" id="price-amount">14.99</span>
         </div>
         <div class="price-period">per month</div>
         <div class="price-breakdown" id="price-breakdown" style="display:none;"></div>
@@ -427,7 +421,7 @@
         <div class="compare-card-title">⭐ STAR AI Tutor</div>
         <div class="compare-item">✅ <span id="compare-price">£14.99/month</span></div>
         <div class="compare-item">✅ Available 24/7, any device</div>
-        <div class="compare-item">✅ Unlimited fresh questions</div>
+        <div class="compare-item">✅ 1,000+ SEAG-style questions</div>
         <div class="compare-item">✅ Instant feedback every time</div>
       </div>
     </div>
@@ -454,7 +448,7 @@
   const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml1dGNnb2dteGhhcWdheGt6bnh1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM3NjE4MTQsImV4cCI6MjA4OTMzNzgxNH0.o0plRQzH8ezfttG_sEeWu3F4IUtKnyzcXtPEGJ9xRF0';
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  // Show free-limit banner if redirected after using 2 free sprints
+  // Show free-limit banner if redirected after using 3 free sessions
   if (new URLSearchParams(window.location.search).get('reason') === 'free_limit') {
     document.getElementById('free-limit-banner').classList.add('visible');
   }
@@ -488,7 +482,7 @@
 
       const childCount   = Array.isArray(children) ? children.length : 0;
       const totalChildren = Math.max(1, childCount);
-      const amountPence  = 1500 + Math.max(0, totalChildren - 1) * 1000;
+      const amountPence  = 1499 + Math.max(0, totalChildren - 1) * 1000;
       const amountGbp    = amountPence / 100;
       const amountDisplay = Number.isInteger(amountGbp) ? String(amountGbp) : amountGbp.toFixed(2);
 

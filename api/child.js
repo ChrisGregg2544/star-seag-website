@@ -82,8 +82,8 @@ async function handleAdd(req, res, serviceKey, callerId) {
   const childRows  = countRes.ok ? await countRes.json() : [];
   const childCount = Array.isArray(childRows) ? childRows.length : 1;
 
-  // £15 first child + £10 each additional
-  const newAmountPence = 1500 + Math.max(0, childCount - 1) * 1000;
+  // £14.99 first child + £10 each additional (must match subscription checkout)
+  const newAmountPence = 1499 + Math.max(0, childCount - 1) * 1000;
   const newMonthlyGbp  = (newAmountPence / 100).toFixed(2);
   console.log(`[child/add] childCount:${childCount} → £${newMonthlyGbp}/month`);
 
