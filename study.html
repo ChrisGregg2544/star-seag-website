@@ -149,8 +149,18 @@
     .card-marks { font-size: .72rem; color: var(--text-light); font-weight: 600; }
     .card-body { padding: 24px 24px 0; }
     .question-number { font-size: .7rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--text-light); margin-bottom: 10px; }
-    .question-text { font-family: 'Nunito', sans-serif; font-size: 1.2rem; font-weight: 800; line-height: 1.5; color: var(--text-dark); margin-bottom: 12px; min-height: 48px; }
-    .question-context { font-size: .95rem; color: var(--text-dark); line-height: 1.7; margin-bottom: 18px; background: #FEF3E2; border-left: 4px solid var(--orange); padding: 12px 16px; border-radius: 0 10px 10px 0; font-weight: 700; }
+    .question-text {
+      font-family: 'Nunito', sans-serif; font-size: 1.2rem; font-weight: 800;
+      line-height: 1.7; color: #1f1f1f; margin-bottom: 14px; min-height: 48px;
+      overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap;
+      max-width: 100%;
+    }
+    .question-context {
+      font-size: 1.05rem; color: #1f1f1f; line-height: 1.7; margin-bottom: 18px;
+      background: #FEF3E2; border-left: 4px solid var(--orange); padding: 14px 16px;
+      border-radius: 0 12px 12px 0; font-weight: 700;
+      overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap;
+    }
     .segments-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; align-items: flex-end; }
     .segment-block { display: flex; flex-direction: column; align-items: center; gap: 5px; }
     .segment-text { background: #F5F5F5; border: 2px solid #E0E0E0; border-radius: 10px; padding: 10px 14px; font-size: .92rem; font-weight: 700; color: var(--text-dark); white-space: nowrap; }
@@ -176,6 +186,9 @@
     .mc-btn.wrong-ans { border-color: var(--red)!important; background: #FFF0F0!important; box-shadow: none!important; }
     .mc-btn.wrong-ans .mc-letter { background: var(--red)!important; border-color: #B71C1C!important; color:#fff!important; }
     .mc-btn:disabled { cursor: default; }
+    .mc-btn span { overflow-wrap: break-word; word-break: normal; min-width: 0; }
+    .question-card.has-passage { overflow: visible; }
+    body.has-passage .study-wrap { padding-bottom: 48px; }
 
     /* ── FREE RESPONSE ── */
     .fr-wrap { margin-bottom: 0; }
@@ -245,10 +258,61 @@
     .video-source { font-size: .72rem; color: var(--orange); font-weight: 700; }
 
     /* ── PASSAGE PANEL ── */
-    .passage-panel { background: #FEF3E2; border: 2px solid #FFE082; border-radius: 14px; padding: 14px 18px; margin-bottom: 18px; }
-    .passage-panel-label { font-size: .65rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--yellow-dark); margin-bottom: 8px; }
-    .passage-body { font-size: .9rem; line-height: 1.7; color: var(--text-dark); max-height: 220px; overflow-y: auto; white-space: pre-wrap; font-weight: 400; }
-    .passage-body::-webkit-scrollbar { width: 4px; } .passage-body::-webkit-scrollbar-track { background: transparent; } .passage-body::-webkit-scrollbar-thumb { background: rgba(249,168,37,.4); border-radius: 3px; }
+    .passage-panel {
+      background: #FFFDF8; border: 2px solid #F0E0C0; border-radius: 18px;
+      padding: 16px 16px 18px; margin-bottom: 18px;
+      box-shadow: 0 3px 0 rgba(0,0,0,.05);
+    }
+    .passage-toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 12px;
+    }
+    .passage-panel-label {
+      font-size: .78rem; font-weight: 900; letter-spacing: .1em;
+      text-transform: uppercase; color: #C2410C;
+    }
+    .passage-toggle, .passage-jump, .passage-back {
+      font-family: 'Nunito', sans-serif; font-weight: 800; cursor: pointer;
+      border-radius: 999px; -webkit-tap-highlight-color: transparent;
+    }
+    .passage-toggle {
+      border: 2px solid #F0E0C0; background: #fff; color: #9A3412;
+      font-size: .75rem; padding: 7px 12px;
+    }
+    .passage-scroll { position: relative; }
+    .passage-body {
+      font-size: 1.0625rem; line-height: 1.72; color: #1f1f1f;
+      font-weight: 600; max-width: 65ch;
+    }
+    .passage-body p { margin: 0 0 1em; }
+    .passage-body p:last-child { margin-bottom: 0; }
+    .passage-scroll-cue {
+      display: none; margin-top: 10px; text-align: center;
+      font-size: .78rem; font-weight: 800; color: #9A3412;
+    }
+    .passage-jump, .passage-back {
+      display: none; width: 100%; margin-top: 12px;
+      border: none; background: #F97316; color: #fff;
+      font-size: .88rem; letter-spacing: .03em; text-transform: uppercase;
+      padding: 12px 14px; box-shadow: 0 3px 0 #EA6C0A;
+    }
+    .passage-back { background: #fff; color: #9A3412; border: 2px solid #F0E0C0; box-shadow: none; }
+    .question-card.has-passage .passage-jump,
+    .question-card.has-passage .passage-back { display: block; }
+    .passage-panel.is-collapsed .passage-scroll {
+      max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding-right: 4px; padding-bottom: 8px;
+    }
+    .passage-panel.is-collapsed { margin-bottom: 8px; }
+    .passage-panel.is-collapsed .passage-scroll-cue.is-visible { display: block; }
+    .passage-jump-sticky {
+      display: none;
+      margin: 4px 0 14px;
+    }
+    .question-card.has-passage .passage-jump-sticky { display: block; }
+    .passage-jump-sticky .passage-jump { display: block; margin-top: 0; }
+    #question-block { scroll-margin-top: 72px; }
+    #passage-panel { scroll-margin-top: 72px; }
 
     /* ── TOPIC PICKER ── */
     .topic-picker { background: var(--card-bg); border-radius: var(--radius-card); border: 2px solid var(--card-border); box-shadow: 0 4px 0 rgba(0,0,0,0.08); padding: 32px 24px; animation: cardIn .45s cubic-bezier(.22,1,.36,1) forwards; margin-top: 24px; }
@@ -331,13 +395,52 @@
     .tutorial-glow { animation: pulse-orange 2s infinite; border-color: var(--orange) !important; }
 
     /* ── RESPONSIVE ── */
-    @media (max-width: 600px) { .top-nav{padding:env(safe-area-inset-top, 0px) 12px 0;} .card-header{padding:12px 16px;} .card-body{padding:18px 16px 0;} .card-footer{padding:14px 16px 20px;} .question-text{font-size:1.08rem;} .results-panel{padding:24px 18px 20px;} .topic-picker{padding:24px 16px;} }
+    @media (max-width: 600px) { .top-nav{padding:env(safe-area-inset-top, 0px) 12px 0;} .card-header{padding:12px 16px;} .card-body{padding:18px 16px 0;} .card-footer{padding:14px 16px 20px;} .question-text{font-size:1.125rem; line-height:1.7;} .passage-body{font-size:1.0625rem;} .results-panel{padding:24px 18px 20px;} .topic-picker{padding:24px 16px;} }
+    @media (max-width: 767px) {
+      .passage-panel { padding: 16px 14px 14px; }
+      .passage-panel:not(.is-collapsed) .passage-scroll { max-height: none; overflow: visible; }
+    }
     @media (min-width: 768px) {
       .mc-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
       .mc-btn{padding:18px 20px; min-height: 72px;}
+        .mc-btn span { overflow-wrap: break-word; word-break: normal; }
+      .question-card.has-passage .mc-options { display: flex; flex-direction: column; }
       .btn-submit,.btn-next{padding:18px 28px;font-size:1rem;}
       .btn-hint{font-size:.85rem;}
       .study-wrap { max-width: 860px; }
+      body.has-passage .study-wrap { max-width: 1120px; }
+      .question-card.has-passage .card-body {
+        display: grid;
+        grid-template-columns: minmax(300px, 1.05fr) minmax(280px, .95fr);
+        gap: 22px;
+        align-items: start;
+      }
+      .question-card.has-passage .passage-panel {
+        grid-column: 1;
+        grid-row: 1 / span 20;
+        position: sticky;
+        top: 72px;
+        margin-bottom: 0;
+        max-height: calc(100dvh - 96px);
+        display: flex;
+        flex-direction: column;
+      }
+      .question-card.has-passage .passage-scroll {
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        flex: 1;
+        min-height: 0;
+        padding-right: 6px;
+      }
+      .question-card.has-passage .passage-toggle,
+      .question-card.has-passage .passage-jump-sticky,
+      .question-card.has-passage .passage-back { display: none; }
+      .question-card.has-passage .passage-scroll-cue.is-visible { display: block; }
+      .question-card.has-passage .question-number,
+      .question-card.has-passage .question-diagram,
+      .question-card.has-passage #question-block { grid-column: 2; }
+      .question-card.has-passage .passage-body { max-width: none; font-size: 1.125rem; }
+      .question-text { max-width: 65ch; }
     }
     .star-footer { display: none; }
     .nav-signout { display: none; }
@@ -539,11 +642,22 @@
     <div class="question-number" id="q-number-label">Question 1</div>
     <div class="question-diagram" id="q-diagram" style="text-align:center;margin-bottom:16px;display:none;"></div>
     <div class="passage-panel" id="passage-panel" style="display:none;">
-      <div class="passage-panel-label">📖 Reading Passage</div>
-      <div class="passage-body" id="passage-body"></div>
+      <div class="passage-toolbar">
+        <div class="passage-panel-label">Read passage</div>
+        <button type="button" class="passage-toggle" id="passage-toggle" onclick="togglePassageExpand()">Shorter view</button>
+      </div>
+      <div class="passage-scroll" id="passage-scroll">
+        <div class="passage-body" id="passage-body"></div>
+        <div class="passage-scroll-cue" id="passage-scroll-cue">Scroll to read more ↓</div>
+      </div>
     </div>
+    <div class="passage-jump-sticky">
+      <button type="button" class="passage-jump" id="jump-to-question" onclick="jumpToQuestion()">Jump to question ↓</button>
+    </div>
+    <div id="question-block">
     <div class="question-text" id="q-text">Loading question…</div>
     <div class="question-context" id="q-context" style="display:none;"></div>
+    <button type="button" class="passage-back" id="back-to-passage" onclick="jumpToPassage()">↑ Back to passage</button>
     <div class="segments-row" id="segments-row" style="display:none;"></div>
     <div class="mc-options" id="mc-options" style="display:none;"></div>
     <div class="fr-wrap" id="fr-wrap" style="display:none;">
@@ -559,6 +673,7 @@
           <ul class="feedback-steps" id="feedback-steps" style="display:none;"></ul>
         </div>
       </div>
+    </div>
     </div>
   </div>
   <div class="card-footer">
@@ -809,11 +924,22 @@ function rebuildQuestionCard() {
       <div class="question-number" id="q-number-label">Question 1</div>
       <div class="question-diagram" id="q-diagram" style="text-align:center;margin-bottom:16px;display:none;"></div>
       <div class="passage-panel" id="passage-panel" style="display:none;">
-        <div class="passage-panel-label">📖 Reading Passage</div>
-        <div class="passage-body" id="passage-body"></div>
+        <div class="passage-toolbar">
+          <div class="passage-panel-label">Read passage</div>
+          <button type="button" class="passage-toggle" id="passage-toggle" onclick="togglePassageExpand()">Shorter view</button>
+        </div>
+        <div class="passage-scroll" id="passage-scroll">
+          <div class="passage-body" id="passage-body"></div>
+          <div class="passage-scroll-cue" id="passage-scroll-cue">Scroll to read more ↓</div>
+        </div>
       </div>
+      <div class="passage-jump-sticky">
+        <button type="button" class="passage-jump" id="jump-to-question" onclick="jumpToQuestion()">Jump to question ↓</button>
+      </div>
+      <div id="question-block">
       <div class="question-text" id="q-text">Loading question…</div>
       <div class="question-context" id="q-context" style="display:none;"></div>
+      <button type="button" class="passage-back" id="back-to-passage" onclick="jumpToPassage()">↑ Back to passage</button>
       <div class="segments-row" id="segments-row" style="display:none;"></div>
       <div class="mc-options" id="mc-options" style="display:none;"></div>
       <div class="fr-wrap" id="fr-wrap" style="display:none;">
@@ -829,6 +955,7 @@ function rebuildQuestionCard() {
             <ul class="feedback-steps" id="feedback-steps" style="display:none;"></ul>
           </div>
         </div>
+      </div>
       </div>
     </div>
     <div class="card-footer">
@@ -1400,6 +1527,93 @@ function buildProgressPips() {
 /* ════════════════════════════════
    LOAD QUESTION
 ════════════════════════════════ */
+function escapeStudyHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatPassageHtml(raw) {
+  const text = String(raw || '').replace(/\r\n/g, '\n').trim();
+  if (!text) return '';
+  return text.split(/\n\s*\n/).map(block => {
+    const joined = block.split('\n').map(line => line.trim()).filter(Boolean).join(' ');
+    return joined ? '<p>' + escapeStudyHtml(joined) + '</p>' : '';
+  }).join('');
+}
+
+function updatePassageScrollCue() {
+  const panel = document.getElementById('passage-panel');
+  const scroller = document.getElementById('passage-scroll');
+  const cue = document.getElementById('passage-scroll-cue');
+  if (!panel || !scroller || !cue) return;
+  const canScroll = scroller.scrollHeight - scroller.clientHeight > 12;
+  const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 12;
+  cue.classList.toggle('is-visible', canScroll && !atBottom);
+}
+
+function renderStudyPassage(passage) {
+  const panel = document.getElementById('passage-panel');
+  const body = document.getElementById('passage-body');
+  const card = document.getElementById('question-card');
+  const toggle = document.getElementById('passage-toggle');
+  const hasPassage = Boolean(passage && String(passage).trim());
+  document.body.classList.toggle('has-passage', hasPassage);
+  if (card) card.classList.toggle('has-passage', hasPassage);
+  if (!panel || !body) return;
+  if (!hasPassage) {
+    panel.style.display = 'none';
+    body.innerHTML = '';
+    document.body.classList.remove('question-in-view');
+    return;
+  }
+  body.innerHTML = formatPassageHtml(passage);
+  panel.style.display = '';
+  panel.classList.remove('is-collapsed');
+  if (toggle) toggle.textContent = 'Shorter view';
+  const scroller = document.getElementById('passage-scroll');
+  if (scroller) {
+    scroller.scrollTop = 0;
+    scroller.onscroll = updatePassageScrollCue;
+  }
+  requestAnimationFrame(updatePassageScrollCue);
+  watchQuestionVisibility();
+}
+
+function watchQuestionVisibility() {
+  const block = document.getElementById('question-block');
+  if (!block || !('IntersectionObserver' in window)) return;
+  if (window._passageJumpObserver) window._passageJumpObserver.disconnect();
+  window._passageJumpObserver = new IntersectionObserver((entries) => {
+    const visible = entries.some(entry => entry.isIntersecting && entry.intersectionRatio > 0.2);
+    document.body.classList.toggle('question-in-view', visible);
+  }, { threshold: [0.2, 0.5] });
+  window._passageJumpObserver.observe(block);
+}
+
+function togglePassageExpand() {
+  const panel = document.getElementById('passage-panel');
+  const toggle = document.getElementById('passage-toggle');
+  if (!panel) return;
+  const collapsed = panel.classList.toggle('is-collapsed');
+  if (toggle) toggle.textContent = collapsed ? 'Read full passage' : 'Shorter view';
+  const scroller = document.getElementById('passage-scroll');
+  if (scroller) scroller.scrollTop = 0;
+  requestAnimationFrame(updatePassageScrollCue);
+}
+
+function jumpToQuestion() {
+  const el = document.getElementById('question-block');
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function jumpToPassage() {
+  const el = document.getElementById('passage-panel');
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 function loadQuestion(idx) {
   answered    = false;
   hintVisible = false;
@@ -1441,10 +1655,7 @@ function loadQuestion(idx) {
   else           { diagEl.innerHTML = ''; diagEl.style.display = 'none'; }
 
   // Passage (comprehension questions)
-  const passagePanel = document.getElementById('passage-panel');
-  const passageBody  = document.getElementById('passage-body');
-  if (q.passage) { passageBody.textContent = q.passage; passagePanel.style.display = ''; }
-  else           { passagePanel.style.display = 'none'; }
+  renderStudyPassage(q.passage || '');
 
   document.getElementById('q-text').textContent = q.text;
 
