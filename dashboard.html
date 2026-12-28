@@ -4,13 +4,19 @@
   <meta charset="UTF-8" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>STAR – Dashboard</title>
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F97316" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="STAR" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>STAR – My Path</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3"></script>
-  <!-- Guard: redirect unauthenticated visitors before any content renders -->
   <script>
     (function () {
       try {
@@ -20,7 +26,6 @@
       } catch (e) { window.location.replace('login.html'); }
     })();
   </script>
-  <!-- Cookie Consent + GA4 (loads GA only if accepted) -->
   <script src="cookie-consent.js"></script>
   <style>
     :root {
@@ -34,20 +39,22 @@
       --green:        #58CC02;
       --green-dark:   #46A302;
       --blue:         #1CB0F6;
-      --blue-dark:    #0F9FE0;
       --text-dark:    #333333;
       --text-mid:     #666666;
       --text-light:   #999999;
       --card-shadow:  0 4px 0 rgba(0,0,0,0.10);
-      --card-shadow-hover: 0 6px 0 rgba(0,0,0,0.10);
       --radius: 16px;
-      --radius-btn: 12px;
+      --nav-h: 72px;
+      --top-h: 64px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { height: 100%; scroll-behavior: smooth; }
+    html, body { height: 100%; }
     body {
       background: var(--cream);
       min-height: 100vh;
+      min-height: 100dvh;
       font-family: 'Nunito', sans-serif;
       font-weight: 600;
       color: var(--text-dark);
@@ -56,459 +63,275 @@
       transition: opacity 0.15s;
     }
     body.dash-ready { opacity: 1; }
-    @keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+    body.parent-open .kid-shell { display: none; }
+    body.parent-open .parent-shell { display: flex; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 
-    /* ── NAV ── */
-    .top-nav {
-      position: sticky; top: 0; z-index: 100;
-      width: 100%;
+    .kid-shell { min-height: 100dvh; display: flex; flex-direction: column; }
+    .top-strip {
+      position: sticky; top: 0; z-index: 80;
+      padding: calc(10px + var(--safe-top)) 16px 10px;
       background: var(--orange);
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 0 24px; height: 64px;
       box-shadow: 0 4px 0 var(--orange-dark);
+      display: flex; align-items: center; gap: 10px;
+      min-height: calc(var(--top-h) + var(--safe-top));
     }
-    .nav-logo { display: flex; align-items: center; gap: 10px; text-decoration: none; }
-    .nav-logo-star {
-      width: 40px; height: 40px; border-radius: 10px;
-      background: var(--yellow); border: 3px solid rgba(0,0,0,0.15);
-      display: flex; align-items: center; justify-content: center;
-      font-size: 1.35rem; line-height: 1; flex-shrink: 0;
+    .top-hello { flex: 1; min-width: 0; }
+    .top-hello strong {
+      display: block; color: #fff; font-size: 1.15rem; font-weight: 900;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .nav-logo-wordmark { display: flex; flex-direction: column; line-height: 1; gap: 2px; }
-    .nav-logo-name { font-size: 1.15rem; font-weight: 900; color: #fff; letter-spacing: .04em; }
-    .nav-logo-sub { font-size: .48rem; font-weight: 800; color: rgba(255,255,255,.75); letter-spacing: .2em; text-transform: uppercase; }
-    .nav-right { display: flex; align-items: center; gap: 10px; }
-    .nav-hi { font-size: .82rem; font-weight: 700; color: rgba(255,255,255,.9); }
-    .nav-btn {
-      font-size: .72rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase;
-      padding: 7px 14px; border-radius: 8px; cursor: pointer; border: none;
-      font-family: 'Nunito', sans-serif; transition: all .15s;
+    .top-hello span { color: rgba(255,255,255,.82); font-size: .72rem; font-weight: 700; }
+    .stat-pills { display: flex; gap: 6px; flex-shrink: 0; }
+    .stat-pill {
+      background: rgba(255,255,255,.18); color: #fff;
+      border: 2px solid rgba(255,255,255,.28);
+      border-radius: 999px; padding: 6px 10px;
+      font-size: .78rem; font-weight: 800; white-space: nowrap;
     }
-    .nav-signout {
-      background: rgba(255,255,255,.2); color: #fff;
-      border: 2px solid rgba(255,255,255,.4);
+    .parent-btn {
+      flex-shrink: 0;
+      background: rgba(255,255,255,.16); color: #fff;
+      border: 2px solid rgba(255,255,255,.35);
+      border-radius: 10px; padding: 8px 10px;
+      font-family: inherit; font-size: .68rem; font-weight: 800;
+      letter-spacing: .04em; text-transform: uppercase; cursor: pointer;
     }
-    .nav-signout:hover { background: rgba(255,255,255,.32); }
-    .nav-parent-link {
-      font-size: .72rem; font-weight: 700; color: rgba(255,255,255,.65);
-      text-decoration: none; transition: color .2s;
-    }
-    .nav-parent-link:hover { color: rgba(255,255,255,.95); }
 
-    /* ── WRAPPER ── */
-    .dash-wrap {
-      width: 100%; max-width: 892px;
+    .app-main {
+      flex: 1;
+      width: 100%; max-width: 760px;
       margin: 0 auto;
-      padding: 24px 16px 60px;
+      padding: 16px 16px calc(var(--nav-h) + var(--safe-bottom) + 20px);
     }
+    .tab-panel { display: none; animation: fadeUp .28s both; }
+    .tab-panel.active { display: block; }
+    .tab-panel.star-panel.active { display: flex; flex-direction: column; min-height: calc(100dvh - var(--top-h) - var(--nav-h) - var(--safe-top) - var(--safe-bottom) - 24px); }
 
-    /* ── UPGRADE BANNER ── */
-    .upgrade-banner {
-      display: none;
-      background: #FFF3E0; border: 2px solid var(--orange-light);
-      border-radius: var(--radius); padding: 14px 20px;
-      margin-bottom: 18px; animation: fadeUp .4s both;
-    }
-    .upgrade-banner.visible { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .upgrade-banner-icon { font-size: 1.4rem; flex-shrink: 0; }
-    .upgrade-banner-text { flex: 1; min-width: 180px; }
-    .upgrade-banner-text strong { display: block; font-size: .9rem; font-weight: 800; color: var(--orange-dark); margin-bottom: 2px; }
-    .upgrade-banner-text span { font-size: .8rem; color: var(--text-mid); }
-    .upgrade-banner-btn {
-      background: var(--orange); color: #fff;
-      font-family: 'Nunito', sans-serif; font-size: .8rem; font-weight: 800;
-      letter-spacing: .04em; text-transform: uppercase;
-      padding: 9px 18px; border-radius: 10px; border: none; cursor: pointer;
-      text-decoration: none; white-space: nowrap;
-      box-shadow: 0 4px 0 var(--orange-dark); transition: all .15s;
-    }
-    .upgrade-banner-btn:hover { transform: translateY(-1px); box-shadow: 0 5px 0 var(--orange-dark); }
-    .upgrade-banner-btn:active { transform: translateY(1px); box-shadow: 0 2px 0 var(--orange-dark); }
-
-    /* ── HERO ── */
-    .hero {
-      background: #fff; border: 3px solid var(--yellow);
-      border-radius: 20px; padding: 28px 32px;
-      margin-bottom: 16px;
-      display: grid; grid-template-columns: 1fr auto;
-      gap: 24px; align-items: center;
-      box-shadow: var(--card-shadow);
-      animation: fadeUp .5s both;
-    }
-    .hero-greeting { font-size: .88rem; font-weight: 700; color: var(--text-mid); margin-bottom: 2px; }
-    .hero-name { font-size: 2rem; font-weight: 900; color: var(--text-dark); line-height: 1.15; margin-bottom: 10px; }
-    .hero-track-badge {
-      display: inline-flex; align-items: center; gap: 6px;
-      background: #FFF3E0; border: 2px solid var(--orange-light);
-      border-radius: 20px; padding: 5px 13px;
-      font-size: .75rem; font-weight: 800; letter-spacing: .05em;
-      text-transform: uppercase; color: var(--orange); margin-bottom: 14px;
-    }
-    .exam-countdown { display: flex; align-items: center; gap: 12px; }
-    .countdown-weeks { font-size: 2.4rem; font-weight: 900; color: var(--orange); line-height: 1; }
-    .countdown-label { font-size: .78rem; color: var(--text-mid); line-height: 1.55; font-weight: 700; }
-    .countdown-label strong { color: var(--text-dark); display: block; font-size: .85rem; font-weight: 900; }
-
-    /* Score ring */
-    .score-ring-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; flex-shrink: 0; }
-    .score-ring { position: relative; width: 100px; height: 100px; }
-    .score-ring svg { transform: rotate(-90deg); }
-    .score-ring-bg { fill: none; stroke: #f0f0f0; stroke-width: 8; }
-    .score-ring-fill { fill: none; stroke: var(--yellow-dark); stroke-width: 8; stroke-linecap: round; stroke-dasharray: 283; stroke-dashoffset: 283; transition: stroke-dashoffset 1.2s cubic-bezier(.34,1.56,.64,1); }
-    .score-ring-fill.green { stroke: var(--green); }
-    .score-ring-fill.amber { stroke: var(--orange); }
-    .score-ring-inner { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-    .score-ring-number { font-size: 1.4rem; font-weight: 900; color: var(--text-dark); line-height: 1; }
-    .score-ring-label { font-size: .58rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--text-light); margin-top: 2px; }
-    .score-ring-sub { font-size: .72rem; font-weight: 700; color: var(--text-mid); text-align: center; }
-
-    /* ── TODAY CARD ── */
-    .today-card {
-      display: flex; align-items: center; justify-content: space-between; gap: 16px;
-      background: var(--green); border-radius: 18px; padding: 22px 28px;
-      margin-bottom: 16px; text-decoration: none; cursor: pointer;
-      position: relative; overflow: hidden;
-      box-shadow: 0 5px 0 var(--green-dark);
-      transition: transform .15s, box-shadow .15s;
-      animation: fadeUp .52s .06s both;
-    }
-    .today-card:hover { transform: translateY(-2px); box-shadow: 0 7px 0 var(--green-dark); }
-    .today-card:active { transform: translateY(2px); box-shadow: 0 3px 0 var(--green-dark); }
-    .today-eyebrow { font-size: .68rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.8); margin-bottom: 4px; }
-    .today-title { font-size: 1.4rem; font-weight: 900; color: #fff; line-height: 1.2; }
-    .today-sub { font-size: .82rem; font-weight: 700; color: rgba(255,255,255,.88); margin-top: 4px; }
-    .today-arrow {
-      flex-shrink: 0; width: 48px; height: 48px; border-radius: 50%;
-      background: rgba(255,255,255,.25); display: flex; align-items: center;
-      justify-content: center; font-size: 1.3rem; color: #fff; font-weight: 900;
-      transition: transform .2s;
-    }
-    .today-card:hover .today-arrow { transform: translateX(4px); }
-
-    /* ── ACTION PAIR ── */
-    .action-pair {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
-      margin-bottom: 16px; animation: fadeUp .53s .08s both;
-    }
-    .ap-btn {
-      border-radius: var(--radius); padding: 20px 22px;
-      display: flex; align-items: center; gap: 14px;
-      text-decoration: none; transition: transform .15s, box-shadow .15s;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .ap-btn:active { transform: translateY(2px) !important; }
-    .ap-primary {
-      background: var(--orange);
-      box-shadow: 0 4px 0 var(--orange-dark);
-    }
-    .ap-primary:hover { transform: translateY(-2px); box-shadow: 0 6px 0 var(--orange-dark); }
-    .ap-secondary {
-      background: #fff; border: 3px solid var(--yellow);
-      box-shadow: 0 4px 0 #DDB830;
-    }
-    .ap-secondary:hover { transform: translateY(-2px); box-shadow: 0 6px 0 #DDB830; }
-    .ap-icon { font-size: 2rem; flex-shrink: 0; }
-    .ap-text { display: flex; flex-direction: column; gap: 2px; }
-    .ap-label { font-size: .88rem; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; }
-    .ap-primary .ap-label { color: #fff; }
-    .ap-secondary .ap-label { color: var(--text-dark); }
-    .ap-desc { font-size: .74rem; font-weight: 600; line-height: 1.4; }
-    .ap-primary .ap-desc { color: rgba(255,255,255,.82); }
-    .ap-secondary .ap-desc { color: var(--text-mid); }
-    @media(max-width:520px) { .action-pair { grid-template-columns: 1fr; } .ap-btn { padding: 16px 18px; } }
-
-    /* ── MODES ── */
-    .modes-section { margin-bottom: 20px; animation: fadeUp .55s .1s both; }
-    .modes-title {
-      font-size: .8rem; font-weight: 900; color: var(--text-mid);
-      margin-bottom: 12px; text-transform: uppercase; letter-spacing: .1em;
-    }
-    .modes-grid { display: grid; grid-template-columns: repeat(5,1fr); gap: 10px; }
-    .mode-card {
-      background: #fff; border-radius: var(--radius); padding: 18px 10px; text-align: center;
-      cursor: pointer; text-decoration: none;
-      display: flex; flex-direction: column; align-items: center; gap: 6px;
-      box-shadow: 0 3px 0 rgba(0,0,0,0.08);
-      transition: transform .15s, box-shadow .15s;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .mode-card:hover { transform: translateY(-4px); box-shadow: 0 7px 0 rgba(0,0,0,0.08); }
-    .mode-card:active { transform: translateY(1px); box-shadow: 0 2px 0 rgba(0,0,0,0.08); }
-    /* Distinct border per card slot */
-    .modes-grid .mode-card:nth-child(1) { border: 3px solid var(--blue); }
-    .modes-grid .mode-card:nth-child(2) { border: 3px solid var(--orange); }
-    .modes-grid .mode-card:nth-child(3) { border: 3px solid var(--green); }
-    .modes-grid .mode-card:nth-child(4) { border: 3px solid #CE82FF; }
-    .modes-grid .mode-card:nth-child(5) { border: 3px solid var(--yellow-dark); }
-    /* Disable all session entry points until subscription state is known */
-    body:not(.dash-ready) .today-card,
-    body:not(.dash-ready) .ap-btn,
-    body:not(.dash-ready) .mode-card { pointer-events: none; }
-
-    .mode-card.soon { opacity: .55; cursor: default; }
-    .mode-card.soon:hover { transform: none; box-shadow: 0 3px 0 rgba(0,0,0,0.08); }
-    .mode-card.trial-locked { opacity: .6; cursor: default; position: relative; }
-    .mode-card.trial-locked:hover { transform: none; box-shadow: 0 3px 0 rgba(0,0,0,0.08); }
-    .trial-lock-badge {
-      display: block; margin: 6px auto 0;
-      font-size: .65rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
-      color: var(--orange); background: #FFF7ED; border: 1px solid rgba(249,115,22,.35);
-      border-radius: 99px; padding: 3px 9px; width: fit-content;
-    }
-    .mode-icon { font-size: 1.8rem; line-height: 1; }
-    .mode-name { font-size: .7rem; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; color: var(--text-dark); }
-    .mode-desc { font-size: .62rem; font-weight: 600; color: var(--text-mid); line-height: 1.35; }
-    .mode-badge {
-      font-size: .55rem; font-weight: 900; letter-spacing: .07em; text-transform: uppercase;
-      background: #FFF3E0; border: 1.5px solid var(--orange-light);
-      color: var(--orange); padding: 2px 7px; border-radius: 99px;
-    }
-
-    /* ── WEEKLY SCHEDULE ── */
-    .week-section {
-      background: #fff; border-radius: 20px; border: 2px solid var(--cream-border);
-      padding: 22px 24px; margin-bottom: 20px;
-      box-shadow: var(--card-shadow); animation: fadeUp .54s .08s both;
-    }
-    .week-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-    .week-title { font-size: .75rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: var(--text-mid); }
-    .week-count { font-size: 1rem; font-weight: 900; color: var(--text-dark); }
-    .week-count em { color: var(--orange); font-style: normal; }
-    .week-target-label { font-size: .8rem; font-weight: 700; color: var(--text-mid); margin-bottom: 12px; line-height: 1.5; }
-    .week-target-label.complete { color: var(--green-dark); }
-    .week-progress-track { height: 10px; background: #f0f0f0; border-radius: 99px; overflow: hidden; margin-bottom: 18px; }
-    .week-progress-fill { height: 100%; background: linear-gradient(90deg, var(--orange), var(--yellow)); border-radius: 99px; transition: width .9s cubic-bezier(.34,1.56,.64,1); }
-    .week-progress-fill.full { background: linear-gradient(90deg, var(--green), #81C784); }
-    .week-cards { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
-    .week-cards::-webkit-scrollbar { display: none; }
-    .week-card {
-      flex-shrink: 0; width: 100px;
-      background: #f9f9f9; border: 2px solid #e8e8e8; border-radius: 14px;
-      padding: 14px 8px 12px; display: flex; flex-direction: column;
-      align-items: center; gap: 4px; text-decoration: none;
-      transition: all .15s; position: relative; overflow: hidden;
-    }
-    .week-card-day { font-size: .63rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--text-light); }
-    .week-card-icon { font-size: 1.45rem; line-height: 1; margin: 2px 0; }
-    .week-card-name { font-size: .67rem; font-weight: 700; color: var(--text-mid); text-align: center; line-height: 1.35; }
-    .week-card.done { background: #E8F5E9; border-color: #A5D6A7; cursor: default; }
-    .week-card.done .week-card-day { color: #66BB6A; }
-    .week-card.done .week-card-name { color: #4CAF50; }
-    .week-card-tick { position: absolute; top: 7px; right: 9px; font-size: .72rem; color: var(--green); font-weight: 900; }
-    .week-card.today { border-color: var(--orange); background: #FFF3E0; box-shadow: 0 0 0 1px rgba(255,109,0,.15), 0 4px 12px rgba(255,109,0,.18); }
-    .week-card.today .week-card-day { color: var(--orange); font-weight: 900; }
-    .week-card.today .week-card-name { color: var(--text-dark); font-weight: 800; }
-    .week-card-next-badge { font-size: .58rem; font-weight: 900; letter-spacing: .07em; text-transform: uppercase; color: var(--orange); margin-top: 1px; }
-    .week-card.upcoming { opacity: .38; }
-
-    /* ── SHARED SECTION ── */
-    .skills-section { margin-bottom: 20px; animation: fadeUp .6s .16s both; }
-    .section { margin-bottom: 20px; animation: fadeUp .62s .18s both; }
-    .section-header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
-    .section-title { font-size: 1rem; font-weight: 900; color: var(--text-dark); text-transform: uppercase; letter-spacing: .05em; }
-    .section-sub { font-size: .75rem; font-weight: 700; color: var(--text-mid); }
-
-    /* ── SKILLS MAP ── */
-    .skills-locked {
-      background: #fff; border: 2px solid var(--cream-border);
-      border-radius: var(--radius); padding: 32px 24px; text-align: center;
-      box-shadow: var(--card-shadow);
-    }
-    .skills-locked .lock-icon { font-size: 2.2rem; margin-bottom: 10px; }
-    .skills-locked h3 { font-size: 1.05rem; font-weight: 900; color: var(--text-dark); margin-bottom: 6px; }
-    .skills-locked p { font-size: .82rem; font-weight: 600; color: var(--text-mid); max-width: 320px; margin: 0 auto; }
-    .skills-bar-wrap { background: #f0f0f0; border-radius: 99px; height: 10px; margin: 14px auto; max-width: 180px; overflow: hidden; }
-    .skills-bar-fill { height: 100%; background: linear-gradient(90deg, var(--orange), var(--yellow)); border-radius: 99px; transition: width .8s cubic-bezier(.34,1.56,.64,1); }
-    .skills-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(140px,1fr)); gap: 10px; }
-    .skill-chip { border-radius: 12px; padding: 12px 14px; }
-    .skill-chip.green { background: #E8F5E9; border: 2px solid #A5D6A7; }
-    .skill-chip.amber { background: #FFF8E1; border: 2px solid #FFE082; }
-    .skill-chip.red   { background: #FFEBEE; border: 2px solid #FFCDD2; }
-    .skill-name { font-size: .8rem; font-weight: 800; }
-    .skill-pct  { font-size: .7rem; font-weight: 700; margin-top: 2px; }
-    .skill-chip.green .skill-name { color: #2E7D32; }
-    .skill-chip.green .skill-pct  { color: #388E3C; }
-    .skill-chip.amber .skill-name { color: #EA6C0A; }
-    .skill-chip.amber .skill-pct  { color: #EF6C00; }
-    .skill-chip.red   .skill-name { color: #C62828; }
-    .skill-chip.red   .skill-pct  { color: #D32F2F; }
-
-    /* ── TOPICS TO MASTER ── */
-    .topic-grid { display: flex; flex-direction: column; gap: 10px; }
-    .topic-card {
-      background: #fff; border: 2px solid var(--cream-border);
-      border-radius: var(--radius); padding: 16px 20px;
-      display: grid; grid-template-columns: 1fr auto;
-      align-items: center; gap: 16px;
-      box-shadow: var(--card-shadow); transition: transform .15s, box-shadow .15s;
-    }
-    .topic-card:hover { transform: translateY(-2px); box-shadow: var(--card-shadow-hover); }
-    .topic-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-    .topic-type-badge {
-      font-size: .65rem; font-weight: 900; letter-spacing: .07em;
-      text-transform: uppercase; padding: 3px 9px; border-radius: 20px;
-    }
-    .badge-maths { background: #E3F2FD; color: #1565C0; border: 1.5px solid #90CAF9; }
-    .badge-english { background: #F3E5F5; color: #7B1FA2; border: 1.5px solid #CE93D8; }
-    .topic-source-tag { font-size: .65rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-light); }
-    .topic-name { font-size: 1rem; font-weight: 900; color: var(--text-dark); margin-bottom: 3px; }
-    .topic-preview { font-size: .8rem; font-weight: 600; color: var(--text-mid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 480px; }
-    .topic-reading-tip { font-size: .8rem; color: var(--text-mid); line-height: 1.5; margin-top: 4px; font-style: italic; }
-    .btn-tutorial {
-      flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px;
-      padding: 10px 16px; border-radius: var(--radius-btn);
-      font-family: 'Nunito', sans-serif; font-size: .78rem; font-weight: 900;
-      letter-spacing: .04em; text-transform: uppercase;
-      text-decoration: none; cursor: pointer; border: none;
-      transition: transform .15s, box-shadow .15s;
-    }
-    .btn-tutorial:hover { transform: translateY(-2px); }
-    .btn-tutorial:active { transform: translateY(1px); }
-    .btn-corbett { background: var(--orange); color: #fff; box-shadow: 0 3px 0 var(--orange-dark); }
-    .btn-corbett:hover { box-shadow: 0 5px 0 var(--orange-dark); }
-    .btn-bitesize { background: var(--blue); color: #fff; box-shadow: 0 3px 0 var(--blue-dark); }
-    .btn-bitesize:hover { box-shadow: 0 5px 0 var(--blue-dark); }
-    .no-data-state {
-      text-align: center; background: #fff;
-      border: 2px solid var(--cream-border); border-radius: var(--radius); padding: 44px 24px;
-      box-shadow: var(--card-shadow);
-    }
-    .no-data-state .nd-icon { font-size: 2.4rem; margin-bottom: 12px; }
-    .no-data-state h3 { font-size: 1.1rem; font-weight: 900; color: var(--text-dark); margin-bottom: 5px; }
-    .no-data-state p { font-size: .83rem; font-weight: 600; color: var(--text-mid); max-width: 300px; margin: 0 auto; }
-    .empty-topics {
-      text-align: center; background: #E8F5E9;
-      border: 2px solid #A5D6A7; border-radius: var(--radius); padding: 32px 20px;
-    }
-    .empty-topics .ace { font-size: 2.4rem; margin-bottom: 8px; }
-    .empty-topics h3 { font-size: 1.05rem; font-weight: 900; color: #2E7D32; margin-bottom: 4px; }
-    .empty-topics p { font-size: .83rem; font-weight: 700; color: #388E3C; }
-
-    /* ── RECOMMENDATIONS ── */
-    .recs-card {
-      background: #fff; border: 2px solid #C7D2FE;
-      border-top: 4px solid #4F46E5; border-radius: var(--radius);
-      padding: 20px 24px; box-shadow: var(--card-shadow);
-    }
-    .recs-card-title {
-      font-size: 1rem; font-weight: 900; color: #3730A3; margin-bottom: 4px;
-    }
-    .recs-card-sub {
-      font-size: .78rem; font-weight: 700; color: #6366F1; margin-bottom: 16px;
-    }
-    .rec-item {
-      display: flex; align-items: center; gap: 14px;
-      padding: 12px 0; border-bottom: 1px solid #E0E7FF;
-    }
-    .rec-item:last-child { border-bottom: none; }
-    .rec-pct-badge {
-      min-width: 52px; text-align: center; padding: 5px 10px;
-      border-radius: 20px; font-size: .78rem; font-weight: 900;
-    }
-    .rec-pct-badge.red   { background: #FEE2E2; color: #B91C1C; }
-    .rec-pct-badge.amber { background: #FEF3C7; color: #92400E; }
-    .rec-topic-name {
-      flex: 1; font-size: .9rem; font-weight: 800; color: var(--text-dark);
-    }
-    .rec-btn {
-      flex-shrink: 0; display: inline-block; padding: 8px 16px;
-      background: #4F46E5; color: #fff; border-radius: var(--radius-btn);
-      font-family: 'Nunito', sans-serif; font-size: .78rem; font-weight: 900;
-      letter-spacing: .04em; text-transform: uppercase; text-decoration: none;
-      box-shadow: 0 3px 0 #3730A3; transition: transform .15s, box-shadow .15s;
-    }
-    .rec-btn:hover { transform: translateY(-2px); box-shadow: 0 5px 0 #3730A3; }
-    .rec-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 #3730A3; }
-
-    /* ── FOOTER ── */
-    .star-footer {
-      margin-top: 32px; padding-top: 28px;
-      border-top: 2px solid var(--cream-border);
-    }
-    .star-footer-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 28px; padding-bottom: 24px; }
-    .star-footer-col-label {
-      font-size: .68rem; font-weight: 900; letter-spacing: .12em;
+    .stage-kicker {
+      font-size: .72rem; font-weight: 900; letter-spacing: .1em;
       text-transform: uppercase; color: var(--orange); margin-bottom: 10px;
     }
-    .star-footer-text { font-size: .78rem; font-weight: 600; line-height: 1.75; color: var(--text-mid); }
-    .star-footer-text a { color: var(--orange); text-decoration: none; transition: color .18s; }
-    .star-footer-text a:hover { color: var(--orange-dark); }
-    .star-footer-logo { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; }
-    .star-footer-logo-text { font-size: .9rem; font-weight: 900; color: var(--orange); }
-    .star-footer-bottom {
-      padding: 14px 0; border-top: 2px solid var(--cream-border);
-      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    .hero-card {
+      background: var(--green); border-radius: 22px;
+      padding: 22px 20px 20px; color: #fff;
+      box-shadow: 0 6px 0 var(--green-dark);
+      margin-bottom: 22px;
     }
-    .star-footer-bottom-text { font-size: .72rem; font-weight: 700; color: var(--text-light); }
-    .star-footer-bottom-links { display: flex; gap: 16px; }
-    .star-footer-bottom-links a { font-size: .72rem; font-weight: 700; color: var(--text-light); text-decoration: none; transition: color .18s; }
-    .star-footer-bottom-links a:hover { color: var(--orange); }
-    .btn-manage-sub {
-      display: none;
-      font-family: 'Nunito', sans-serif; font-size: .72rem; font-weight: 800;
-      color: var(--orange); background: #fff;
-      border: 2px solid var(--orange); border-radius: 999px;
-      padding: 5px 14px; cursor: pointer;
-      transition: background .15s, color .15s;
-    }
-    .btn-manage-sub:hover { background: var(--orange); color: #fff; }
-    .btn-manage-sub.visible { display: inline-block; }
-    .comp-note {
-      display: none;
-      font-family: 'Nunito', sans-serif; font-size: .72rem; font-weight: 800;
-      color: var(--green-dark); background: #F0FBE8;
-      border: 2px solid var(--green); border-radius: 999px;
-      padding: 5px 14px;
-    }
-    .comp-note.visible { display: inline-block; }
-    .manage-sub-error {
-      display: none; font-size: .7rem; font-weight: 700; color: #ef4444;
-      margin-top: 6px; text-align: right;
-    }
-    .manage-sub-error.visible { display: block; }
-
-    @media(max-width:680px) {
-      .hero { grid-template-columns: 1fr; padding: 22px 18px; }
-      .score-ring-wrap { flex-direction: row; gap: 14px; }
-      .modes-grid { grid-template-columns: repeat(2,1fr); }
-      .star-footer-grid { grid-template-columns: 1fr; gap: 18px; }
-      .topic-preview { max-width: 100%; white-space: normal; }
-      .nav-hi { display: none; }
-      .week-card { width: 88px; }
-    }
-
-    /* ── Baseline lock ── */
-    .baseline-banner {
-      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-      background: #FFF8E1; border: 2px solid var(--yellow);
-      border-radius: var(--radius); padding: 14px 20px;
-      margin-bottom: 16px; animation: fadeUp .4s both;
-    }
-    .baseline-banner-icon { font-size: 1.5rem; flex-shrink: 0; }
-    .baseline-banner-text { flex: 1; min-width: 180px; }
-    .baseline-banner-text strong { display: block; font-size: .9rem; font-weight: 800; color: var(--orange-dark); margin-bottom: 2px; }
-    .baseline-banner-text span { font-size: .8rem; color: var(--text-mid); }
-    .baseline-banner-btn {
-      display: inline-block; background: var(--orange); color: #fff;
-      font-family: 'Nunito', sans-serif; font-size: .8rem; font-weight: 800;
+    .hero-card.locked { background: var(--orange); box-shadow: 0 6px 0 var(--orange-dark); }
+    .hero-eyebrow { font-size: .7rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
+    .hero-title { font-size: 1.45rem; font-weight: 900; line-height: 1.2; margin: 6px 0 6px; }
+    .hero-sub { font-size: .88rem; font-weight: 700; opacity: .92; line-height: 1.45; margin-bottom: 16px; }
+    .hero-start {
+      display: block; width: 100%;
+      background: #fff; color: var(--green-dark);
+      border: none; border-radius: 16px;
+      padding: 16px 18px; text-align: center; text-decoration: none;
+      font-family: inherit; font-size: 1.05rem; font-weight: 900;
       letter-spacing: .04em; text-transform: uppercase;
-      padding: 9px 18px; border-radius: 10px; text-decoration: none;
-      white-space: nowrap; box-shadow: 0 4px 0 var(--orange-dark); transition: all .15s;
+      box-shadow: 0 4px 0 rgba(0,0,0,.12);
     }
-    .baseline-banner-btn:hover { transform: translateY(-1px); box-shadow: 0 5px 0 var(--orange-dark); color: #fff; }
-    .feature-locked { opacity: 0.42 !important; pointer-events: none !important; user-select: none; }
-    .baseline-toast {
-      position: fixed; bottom: 24px; left: 50%;
-      transform: translateX(-50%) translateY(16px);
-      background: #333; color: #fff; border-radius: 10px;
-      padding: 12px 22px; font-size: .85rem; font-weight: 700;
-      box-shadow: 0 8px 24px rgba(0,0,0,.3); z-index: 9999;
-      opacity: 0; transition: opacity .25s, transform .25s;
-      white-space: nowrap; max-width: 90vw; text-align: center; pointer-events: none;
+    .hero-card.locked .hero-start { color: var(--orange-dark); }
+
+    .path-list { display: flex; flex-direction: column; gap: 0; padding: 4px 0 8px; }
+    .path-step {
+      display: grid; grid-template-columns: 56px 1fr; gap: 12px;
+      align-items: stretch; text-decoration: none; color: inherit;
+      min-height: 76px;
     }
-    .baseline-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .path-rail { display: flex; flex-direction: column; align-items: center; }
+    .path-dot {
+      width: 44px; height: 44px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.15rem; font-weight: 900;
+      background: #fff; border: 3px solid var(--cream-border);
+      box-shadow: 0 3px 0 rgba(0,0,0,.08); z-index: 1;
+    }
+    .path-line { width: 6px; flex: 1; background: #F0E0C0; border-radius: 99px; margin: 2px 0; }
+    .path-step:last-child .path-line { display: none; }
+    .path-card {
+      background: #fff; border: 2px solid var(--cream-border);
+      border-radius: 16px; padding: 12px 14px; margin-bottom: 12px;
+      box-shadow: var(--card-shadow);
+    }
+    .path-card h3 { font-size: .98rem; font-weight: 900; }
+    .path-card p { font-size: .78rem; font-weight: 700; color: var(--text-mid); margin-top: 2px; }
+    .path-step.done .path-dot { background: #E8F5E9; border-color: #A5D6A7; }
+    .path-step.current .path-dot { background: var(--yellow); border-color: var(--yellow-dark); }
+    .path-step.current .path-card { border-color: var(--orange); background: #FFF7ED; }
+    .path-step.locked { opacity: .48; pointer-events: none; }
+    .path-step.checkpoint .path-dot { border-radius: 14px; }
+
+    .section-title { font-size: 1.05rem; font-weight: 900; margin: 8px 0 12px; }
+    .topic-group { margin-bottom: 18px; }
+    .topic-group h2 { font-size: .75rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: var(--text-mid); margin-bottom: 10px; }
+    .topic-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .topic-card {
+      display: block; text-decoration: none; color: inherit;
+      background: #fff; border: 2px solid var(--cream-border);
+      border-radius: 16px; padding: 14px 16px;
+      box-shadow: var(--card-shadow);
+    }
+    .topic-card.recommended { border-color: var(--orange); background: #FFF7ED; }
+    .topic-card-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .topic-card h3 { font-size: 1rem; font-weight: 900; }
+    .rec-badge {
+      font-size: .62rem; font-weight: 900; letter-spacing: .06em; text-transform: uppercase;
+      color: var(--orange); background: #fff; border: 1.5px solid var(--orange-light);
+      border-radius: 999px; padding: 3px 8px;
+    }
+    .bar { height: 10px; background: #f0f0f0; border-radius: 99px; overflow: hidden; }
+    .bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--orange), var(--yellow)); border-radius: 99px; }
+    .bar.good > span { background: linear-gradient(90deg, var(--green), #81C784); }
+    .topic-pct { font-size: .75rem; font-weight: 800; color: var(--text-mid); margin-top: 6px; }
+
+    .star-frame {
+      flex: 1; width: 100%; min-height: 520px;
+      border: 0; border-radius: 18px; background: #fff;
+    }
+    .week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 12px 0 18px; }
+    .week-day {
+      background: #fff; border: 2px solid var(--cream-border); border-radius: 14px;
+      padding: 10px 4px; text-align: center;
+    }
+    .week-day .d { font-size: .62rem; font-weight: 800; color: var(--text-light); text-transform: uppercase; }
+    .week-day .m { font-size: 1.15rem; margin-top: 4px; }
+    .week-day.on { background: #FFF7ED; border-color: var(--orange); }
+    .stars-total {
+      background: #fff; border: 2px solid var(--cream-border); border-radius: 18px;
+      padding: 18px; text-align: center; box-shadow: var(--card-shadow); margin-bottom: 16px;
+    }
+    .stars-total .n { font-size: 2.4rem; font-weight: 900; color: var(--orange); line-height: 1; }
+    .badge-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .badge {
+      background: #fff; border: 2px solid var(--cream-border); border-radius: 16px;
+      padding: 14px 12px; text-align: center;
+    }
+    .badge.earned { border-color: #A5D6A7; background: #F0FBE8; }
+    .badge .ico { font-size: 1.5rem; }
+    .badge .nm { font-size: .78rem; font-weight: 900; margin-top: 4px; }
+    .badge .ds { font-size: .68rem; font-weight: 700; color: var(--text-mid); margin-top: 2px; }
+
+    .bottom-nav {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      background: #fff; border-top: 2px solid var(--cream-border);
+      padding: 6px 6px calc(8px + var(--safe-bottom));
+      min-height: calc(var(--nav-h) + var(--safe-bottom));
+    }
+    .tab-btn {
+      border: none; background: none; cursor: pointer;
+      font-family: inherit; color: var(--text-light);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px; min-height: 56px; border-radius: 14px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tab-btn .ico { font-size: 1.25rem; line-height: 1; }
+    .tab-btn .lbl { font-size: .68rem; font-weight: 800; }
+    .tab-btn.active { color: var(--orange); background: #FFF7ED; }
+
+    .toast {
+      position: fixed; left: 50%; bottom: calc(var(--nav-h) + var(--safe-bottom) + 16px);
+      transform: translateX(-50%) translateY(12px);
+      background: #333; color: #fff; border-radius: 12px;
+      padding: 12px 18px; font-size: .85rem; font-weight: 700;
+      opacity: 0; pointer-events: none; transition: .2s; z-index: 120;
+      max-width: 90vw; text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .gate-modal, .parent-shell { display: none; }
+    .gate-modal.open {
+      display: flex; position: fixed; inset: 0; z-index: 200;
+      background: rgba(0,0,0,.5); align-items: center; justify-content: center; padding: 20px;
+    }
+    .gate-card {
+      background: #fff; border-radius: 20px; padding: 24px 20px; width: 100%; max-width: 380px;
+      text-align: center; border: 2px solid var(--cream-border);
+    }
+    .gate-card h2 { font-size: 1.25rem; font-weight: 900; margin-bottom: 8px; }
+    .gate-card p { color: var(--text-mid); font-size: .9rem; margin-bottom: 16px; }
+    .hold-btn {
+      width: 100%; border: none; border-radius: 14px; padding: 16px;
+      background: var(--orange); color: #fff; font-family: inherit;
+      font-size: 1rem; font-weight: 900; cursor: pointer;
+      box-shadow: 0 4px 0 var(--orange-dark); position: relative; overflow: hidden;
+    }
+    .hold-btn .fill {
+      position: absolute; left: 0; top: 0; bottom: 0; width: 0;
+      background: rgba(255,255,255,.25);
+    }
+    .gate-cancel {
+      margin-top: 12px; background: none; border: none; color: var(--text-mid);
+      font-family: inherit; font-weight: 800; cursor: pointer;
+    }
+    .math-row { display: flex; gap: 8px; margin-top: 14px; }
+    .math-row input {
+      flex: 1; border: 2px solid var(--cream-border); border-radius: 12px;
+      padding: 12px; font-family: inherit; font-size: 1rem; font-weight: 800;
+    }
+    .math-row button {
+      border: none; border-radius: 12px; padding: 12px 14px;
+      background: var(--green); color: #fff; font-family: inherit; font-weight: 900; cursor: pointer;
+    }
+
+    .parent-shell {
+      min-height: 100dvh; flex-direction: column;
+      padding: calc(16px + var(--safe-top)) 16px calc(24px + var(--safe-bottom));
+    }
+    .parent-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .parent-top h1 { font-size: 1.35rem; font-weight: 900; }
+    .back-kid {
+      border: 2px solid var(--orange); background: #fff; color: var(--orange);
+      border-radius: 12px; padding: 10px 12px; font-family: inherit; font-weight: 800; cursor: pointer;
+    }
+    .praise-card {
+      background: #fff; border: 2px solid #A5D6A7; border-radius: 18px;
+      padding: 18px; margin-bottom: 14px; box-shadow: var(--card-shadow);
+    }
+    .praise-card .k { font-size: .7rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: var(--green-dark); }
+    .praise-card h2 { font-size: 1.15rem; font-weight: 900; margin: 6px 0; }
+    .praise-card p { color: var(--text-mid); font-size: .88rem; line-height: 1.5; }
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+    .stat-box {
+      background: #fff; border: 2px solid var(--cream-border); border-radius: 16px; padding: 14px;
+    }
+    .stat-box .k { font-size: .68rem; font-weight: 800; color: var(--text-light); text-transform: uppercase; letter-spacing: .06em; }
+    .stat-box .v { font-size: 1.25rem; font-weight: 900; margin-top: 4px; }
+    .parent-topics { background: #fff; border: 2px solid var(--cream-border); border-radius: 16px; padding: 14px; margin-bottom: 16px; }
+    .p-topic { margin-bottom: 12px; }
+    .p-topic:last-child { margin-bottom: 0; }
+    .p-topic-row { display: flex; justify-content: space-between; gap: 8px; font-size: .82rem; font-weight: 800; margin-bottom: 4px; }
+    .tag-ok { color: var(--green-dark); }
+    .tag-focus { color: var(--orange-dark); }
+    .parent-controls { display: flex; flex-direction: column; gap: 10px; }
+    .parent-controls select, .parent-controls a, .parent-controls button {
+      display: block; width: 100%; text-align: center; text-decoration: none;
+      border-radius: 14px; padding: 14px; font-family: inherit; font-weight: 800; font-size: .92rem;
+    }
+    .parent-controls select { border: 2px solid var(--cream-border); background: #fff; }
+    .btn-add { background: var(--orange); color: #fff; box-shadow: 0 4px 0 var(--orange-dark); }
+    .btn-bill { background: #fff; color: var(--text-dark); border: 2px solid var(--cream-border); }
+    .btn-out { background: #fff; color: #B91C1C; border: 2px solid #FECACA; cursor: pointer; }
+    .comp-note { display: none; text-align: center; font-size: .8rem; font-weight: 800; color: var(--green-dark); }
+    .comp-note.visible { display: block; }
+    .manage-sub-error { display: none; color: #ef4444; font-size: .78rem; font-weight: 700; text-align: center; }
+    .manage-sub-error.visible { display: block; }
+    .status-chip {
+      display: none; background: #FFF7ED; border: 2px solid var(--orange-light);
+      border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;
+      font-size: .82rem; font-weight: 800; color: var(--orange-dark);
+    }
+    .status-chip.visible { display: block; }
+
+    @media (min-width: 768px) {
+      .app-main { padding-left: 24px; padding-right: 24px; }
+      .topic-grid { grid-template-columns: 1fr 1fr; }
+      .hero-title { font-size: 1.7rem; }
+      .badge-grid { grid-template-columns: repeat(3, 1fr); }
+      .parent-shell { max-width: 760px; margin: 0 auto; width: 100%; }
+    }
   </style>
-<!-- Client error logging → /api/save-session?action=log-error (best-effort, never blocks) -->
 <script>
 (function () {
   var SENT = 0, CAP = 8;
@@ -560,229 +383,113 @@
 </script>
 </head>
 <body>
-
-<!-- NAV -->
-<nav class="top-nav">
-  <a class="nav-logo" href="dashboard.html">
-    <div class="nav-logo-star">⭐</div>
-    <div class="nav-logo-wordmark">
-      <span class="nav-logo-name">STAR</span>
-      <span class="nav-logo-sub">AI&nbsp;Tutor</span>
-    </div>
-  </a>
-  <div class="nav-right">
-    <span class="nav-hi" id="nav-hi"></span>
-    <a href="parent-dashboard.html" class="nav-parent-link">👨‍👩‍👧 Parent View</a>
-    <button class="nav-btn nav-signout" onclick="signOut()">Sign Out</button>
-  </div>
-</nav>
-
-<div class="dash-wrap">
-
-<!-- UPGRADE BANNER (shown for free/unsubscribed users) -->
-<div class="upgrade-banner" id="upgrade-banner">
-  <div class="upgrade-banner-icon">⭐</div>
-  <div class="upgrade-banner-text">
-    <strong id="upgrade-banner-msg">Unlock unlimited practice</strong>
-    <span>Your first 7 days are completely free — then just £14.99/month. Cancel anytime.</span>
-  </div>
-  <a href="pricing.html" class="upgrade-banner-btn">Start Free Trial →</a>
-</div>
-
-<!-- HERO -->
-<div class="hero">
-  <div>
-    <div class="hero-greeting">Welcome back,</div>
-    <div class="hero-name" id="hero-name">Student</div>
-    <div class="hero-track-badge">
-      ⭐ <span id="track-label">P6 Champion Track ⚡</span>
-    </div>
-    <div class="exam-countdown">
-      <div class="countdown-weeks" id="countdown-weeks">—</div>
-      <div class="countdown-label">
-        <strong id="countdown-title">weeks to go</strong>
-        <span id="countdown-sub">Transfer Test</span>
+  <div class="kid-shell" id="kid-shell">
+    <header class="top-strip">
+      <div class="top-hello">
+        <strong id="hello-name">Hi!</strong>
+        <span id="hello-sub">Ready for today's sprint?</span>
       </div>
-    </div>
-  </div>
-  <div class="score-ring-wrap">
-    <div class="score-ring">
-      <svg width="100" height="100" viewBox="0 0 110 110">
-        <circle class="score-ring-bg" cx="55" cy="55" r="45"/>
-        <circle class="score-ring-fill" id="ring-fill" cx="55" cy="55" r="45"/>
-      </svg>
-      <div class="score-ring-inner">
-        <div class="score-ring-number" id="ring-number">—</div>
-        <div class="score-ring-label">Last Score</div>
+      <div class="stat-pills">
+        <div class="stat-pill" id="streak-pill">🔥 0</div>
+        <div class="stat-pill" id="stars-pill">⭐ 0</div>
       </div>
-    </div>
-    <div class="score-ring-sub" id="ring-sub">No sprint yet</div>
-  </div>
-</div>
+      <button class="parent-btn" type="button" onclick="openParentGate()">Parent</button>
+    </header>
 
-<!-- BASELINE REPORT CARD (shown once after baseline complete) -->
-<div id="baseline-report-card" style="display:none;background:#fff;border:2px solid #F59E0B;border-top:4px solid #F59E0B;border-radius:18px;padding:24px 28px;margin-bottom:16px;animation:fadeUp .5s both;">
-  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
-    <div style="font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#D97706;">📊 Your Personalised Training Plan</div>
-    <button onclick="dismissBaselineReport()" style="background:none;border:none;cursor:pointer;font-size:.8rem;color:var(--text-light);font-family:'Nunito',sans-serif;font-weight:700;">Dismiss ×</button>
-  </div>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;" id="baseline-report-grid">
-    <div style="background:#F0FDF4;border:1.5px solid #BBF7D0;border-radius:12px;padding:14px 16px;">
-      <div style="font-size:.7rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#15803D;margin-bottom:8px;">✅ Strengths</div>
-      <div id="baseline-strengths" style="font-size:.86rem;font-weight:700;color:#166534;line-height:1.7;">—</div>
-    </div>
-    <div style="background:#FEF2F2;border:1.5px solid #FECACA;border-radius:12px;padding:14px 16px;">
-      <div style="font-size:.7rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#DC2626;margin-bottom:8px;">🎯 Focus Areas</div>
-      <div id="baseline-focus" style="font-size:.86rem;font-weight:700;color:#991B1B;line-height:1.7;">—</div>
-    </div>
-  </div>
-  <div style="margin-top:14px;font-size:.82rem;color:var(--text-mid);" id="baseline-recommend"></div>
-</div>
+    <main class="app-main">
+      <div class="status-chip" id="status-chip"></div>
 
-<!-- TODAY -->
-<a class="today-card" href="study.html?mode=mini-mock" id="today-card">
-  <div style="position:relative;z-index:1;">
-    <div class="today-eyebrow">⭐ Today's Recommended Session</div>
-    <div class="today-title" id="today-title">Mini Mock</div>
-    <div class="today-sub" id="today-sub">Mixed questions across all topics — instant feedback on every answer.</div>
-  </div>
-  <div class="today-arrow">→</div>
-</a>
+      <section class="tab-panel active" id="tab-path">
+        <div class="stage-kicker" id="stage-kicker">P6 Journey · Stage 1 of 4</div>
+        <div class="hero-card" id="hero-card">
+          <div class="hero-eyebrow">Recommended Next</div>
+          <div class="hero-title" id="hero-title">Start your first Checkpoint</div>
+          <div class="hero-sub" id="hero-sub">A short mixed sprint so STAR can see where to begin.</div>
+          <a class="hero-start" id="hero-start" href="study.html?mode=mini-mock">Start Sprint</a>
+        </div>
+        <div class="section-title">Your path</div>
+        <div class="path-list" id="path-list"></div>
+      </section>
 
-<!-- MAIN ACTION PAIR -->
-<div class="action-pair">
-  <a class="ap-btn ap-primary" href="mock.html">
-    <div class="ap-icon">📝</div>
-    <div class="ap-text">
-      <div class="ap-label">Take a Mock</div>
-      <div class="ap-desc">Full 56-question Transfer Test paper</div>
-    </div>
-  </a>
-  <a class="ap-btn ap-secondary" href="study.html?mode=topic">
-    <div class="ap-icon">📚</div>
-    <div class="ap-text">
-      <div class="ap-label">Study by Topic</div>
-      <div class="ap-desc">Pick a topic and practise at your own pace</div>
-    </div>
-  </a>
-</div>
+      <section class="tab-panel" id="tab-topics">
+        <div class="section-title">Maths &amp; English sprints</div>
+        <div class="topic-group">
+          <h2>English</h2>
+          <div class="topic-grid" id="english-topics"></div>
+        </div>
+        <div class="topic-group">
+          <h2>Maths</h2>
+          <div class="topic-grid" id="maths-topics"></div>
+        </div>
+      </section>
 
-<!-- MODES -->
-<div class="modes-section">
-  <div class="modes-title">Choose Your Session</div>
-  <div class="modes-grid">
-    <a id="mode-mini" class="mode-card" href="study.html?mode=mini-mock">
-      <div class="mode-icon">⚡</div>
-      <div class="mode-name">Mini Mock</div>
-      <div class="mode-desc">10 mixed questions, fast</div>
-    </a>
-    <a id="mode-sprint" class="mode-card" href="study.html?mode=topic">
-      <div class="mode-icon">🎯</div>
-      <div class="mode-name">Topic Sprint</div>
-      <div class="mode-desc">Focus on one topic</div>
-    </a>
-    <a id="mode-mock" class="mode-card" href="mock.html">
-      <div class="mode-icon">📝</div>
-      <div class="mode-name">Full Mock</div>
-      <div class="mode-desc">56 questions, exam format</div>
-    </a>
-    <a id="mode-guardian" class="mode-card" href="real-life-test.html">
-      <div class="mode-icon">🖨️</div>
-      <div class="mode-name">Guardian Supervised Test</div>
-      <div class="mode-desc">Print &amp; sit with a guardian</div>
-    </a>
-    <a id="mode-chat" class="mode-card" href="star-chat.html">
-      <div class="mode-icon">💬</div>
-      <div class="mode-name">STAR Chat</div>
-      <div class="mode-desc">Ask STAR anything</div>
-    </a>
-  </div>
-</div>
+      <section class="tab-panel star-panel" id="tab-star">
+        <div class="section-title">Ask STAR</div>
+        <iframe class="star-frame" id="star-frame" title="STAR chat" src="about:blank"></iframe>
+      </section>
 
-<!-- WEEKLY SCHEDULE -->
-<div class="week-section">
-  <div class="week-header">
-    <span class="week-title">📅 This Week</span>
-    <div style="display:flex;align-items:center;gap:14px;">
-      <div class="week-count"><em id="week-done-num">0</em> of <em id="week-target-num">—</em> sessions</div>
-    </div>
-  </div>
-  <div class="week-target-label" id="week-target-label">Loading your schedule…</div>
-  <div class="week-progress-track">
-    <div class="week-progress-fill" id="week-progress-fill" style="width:0%"></div>
-  </div>
-  <div class="week-cards" id="week-cards"></div>
-</div>
+      <section class="tab-panel" id="tab-stars">
+        <div class="section-title">This week</div>
+        <div class="week-strip" id="week-strip"></div>
+        <div class="stars-total">
+          <div class="n" id="stars-total">0</div>
+          <div>stars earned</div>
+        </div>
+        <div class="section-title">Milestone badges</div>
+        <div class="badge-grid" id="badge-grid"></div>
+      </section>
+    </main>
 
-<!-- SKILLS MAP -->
-<div class="skills-section">
-  <div class="section-header">
-    <h2 class="section-title">⭐ Your Skills Map</h2>
-    <span class="section-sub" id="skills-sub">Unlocks after your first sprint</span>
+    <nav class="bottom-nav" aria-label="Kid app">
+      <button class="tab-btn active" data-tab="path" type="button"><span class="ico">🛤️</span><span class="lbl">My Path</span></button>
+      <button class="tab-btn" data-tab="topics" type="button"><span class="ico">📚</span><span class="lbl">Topics</span></button>
+      <button class="tab-btn" data-tab="star" type="button"><span class="ico">⭐</span><span class="lbl">STAR</span></button>
+      <button class="tab-btn" data-tab="stars" type="button"><span class="ico">🔥</span><span class="lbl">Stars</span></button>
+    </nav>
   </div>
-  <div id="skills-container">
-    <div class="skills-locked" id="skills-locked">
-      <div class="lock-icon">🔒</div>
-      <h3>Skills Map Locked</h3>
-      <p>Complete <strong id="sessions-needed">1</strong> sprint and STAR will reveal your personal Skills Map.</p>
-      <div class="skills-bar-wrap"><div class="skills-bar-fill" id="skills-bar" style="width:0%"></div></div>
-      <p style="font-size:.72rem;color:var(--text-light);font-weight:700;margin-top:6px;"><span id="sessions-done">0</span> of 1 sprint completed</p>
-    </div>
-  </div>
-</div>
 
-<!-- RECOMMENDATIONS -->
-<div class="section" id="recommendations-section" style="display:none">
-  <div class="section-header">
-    <h2 class="section-title">📚 Recommended Topics to Practice</h2>
-    <span class="section-sub">Based on your recent performance</span>
-  </div>
-  <div class="recs-card" id="recs-card"></div>
-</div>
-
-<!-- TOPICS -->
-<div class="section">
-  <div class="section-header">
-    <h2 class="section-title">📌 Topics to Master</h2>
-    <span class="section-sub" id="topics-count"></span>
-  </div>
-  <div class="topic-grid" id="topic-grid"></div>
-</div>
-
-<!-- FOOTER -->
-<footer class="star-footer">
-  <div class="star-footer-grid">
-    <div>
-      <div class="star-footer-logo">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="#F97316"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg>
-        <span class="star-footer-logo-text">STAR AI Tutor</span>
+  <div class="gate-modal" id="gate-modal" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+    <div class="gate-card">
+      <h2 id="gate-title">Parent check</h2>
+      <p>Hold the button for 2 seconds, or answer 7 × 8.</p>
+      <button class="hold-btn" id="hold-btn" type="button"><span class="fill" id="hold-fill"></span>Hold for 2 seconds</button>
+      <div class="math-row">
+        <input id="gate-answer" inputmode="numeric" placeholder="7 × 8 =" aria-label="Answer to 7 times 8">
+        <button type="button" onclick="submitGateMath()">Go</button>
       </div>
-      <p class="star-footer-text">Empowering P6 &amp; P7 students for Transfer Test success.<br>Smart, personalised practice — built for Northern Ireland.</p>
-    </div>
-    <div>
-      <div class="star-footer-col-label">Learning Resources</div>
-      <p class="star-footer-text">We recommend <a href="https://corbettmathsprimary.com" target="_blank" rel="noopener">CorbettMaths Primary</a> and <a href="https://www.bbc.co.uk/bitesize" target="_blank" rel="noopener">BBC Bitesize</a> for additional practice and tutorials.</p>
-    </div>
-    <div>
-      <div class="star-footer-col-label">Legal</div>
-      <p class="star-footer-text">&copy; 2026 STAR AI Tutor. All rights reserved.<br>Not affiliated with the Education Authority, GL Assessment, CorbettMaths or BBC Bitesize.</p>
+      <button class="gate-cancel" type="button" onclick="closeParentGate()">Back to Kid View</button>
     </div>
   </div>
-  <div class="star-footer-bottom">
-    <span class="star-footer-bottom-text">&copy; 2026 STAR AI Tutor</span>
-    <div class="star-footer-bottom-links">
-      <a href="privacy.html">Privacy Policy</a>
-      <a href="terms.html">Terms of Service</a>
-      <a href="mailto:staraitutor.support@gmail.com">Support</a>
-      <a href="https://www.facebook.com/share/1DGKfvGo9b/" target="_blank" rel="noopener">Facebook</a>
-      <button class="btn-manage-sub" id="btn-manage-sub" onclick="openPortal()">Manage Subscription</button>
-      <span class="comp-note" id="comp-note">✓ Complimentary access — no billing</span>
-    </div>
-  </div>
-  <div class="manage-sub-error" id="manage-sub-error">Something went wrong — please contact <a href="mailto:support@staraitutor.co.uk" style="color:#ef4444;">support@staraitutor.co.uk</a></div>
-</footer>
 
-</div><!-- /dash-wrap -->
+  <div class="parent-shell" id="parent-shell">
+    <div class="parent-top">
+      <h1>Parent View</h1>
+      <button class="back-kid" type="button" onclick="closeParentView()">Back to Kid View</button>
+    </div>
+    <div class="praise-card">
+      <div class="k">What to praise this week</div>
+      <h2 id="praise-title">A fresh start</h2>
+      <p id="praise-body">Once a sprint is finished, STAR will pick something specific to celebrate.</p>
+    </div>
+    <div class="stat-grid">
+      <div class="stat-box"><div class="k">Current stage</div><div class="v" id="p-stage">1 of 4</div></div>
+      <div class="stat-box"><div class="k">Sprints this week</div><div class="v" id="p-week">0</div></div>
+      <div class="stat-box"><div class="k">Maths accuracy</div><div class="v" id="p-maths">—</div></div>
+      <div class="stat-box"><div class="k">English accuracy</div><div class="v" id="p-english">—</div></div>
+    </div>
+    <div class="parent-topics" id="parent-topics"></div>
+    <div class="parent-controls">
+      <select id="child-switcher" aria-label="Switch child"></select>
+      <a class="btn-add" href="add-child.html">+ Add child</a>
+      <a class="btn-bill" id="btn-upgrade" href="pricing.html">Subscription &amp; upgrade</a>
+      <button class="btn-bill" id="btn-manage-sub" type="button" onclick="openPortal()" style="display:none;">Manage subscription</button>
+      <div class="comp-note" id="comp-note">Complimentary access — no billing</div>
+      <div class="manage-sub-error" id="manage-sub-error">Something went wrong — please contact support.</div>
+      <button class="btn-out" type="button" onclick="signOut()">Sign out</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
 
 <script>
 const { createClient } = supabase;
@@ -790,6 +497,50 @@ const sb = createClient(
   'https://iutcgogmxhaqgaxkznxu.supabase.co',
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml1dGNnb2dteGhhcWdheGt6bnh1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM3NjE4MTQsImV4cCI6MjA4OTMzNzgxNH0.o0plRQzH8ezfttG_sEeWu3F4IUtKnyzcXtPEGJ9xRF0'
 );
+
+const ENGLISH = [
+  { slug: 'punctuation', name: 'Punctuation', study: 'punctuation' },
+  { slug: 'grammar', name: 'Grammar', study: 'grammar' },
+  { slug: 'spelling', name: 'Spelling', study: 'spelling' },
+  { slug: 'vocabulary', name: 'Vocabulary', study: 'vocabulary' },
+  { slug: 'comprehension', name: 'Comprehension', study: 'comprehension', aliases: ['comprehension_mc', 'comprehension_written'] },
+];
+const MATHS = [
+  { slug: 'arithmetic', name: 'Arithmetic', study: 'arithmetic' },
+  { slug: 'geometry', name: 'Geometry', study: 'geometry' },
+  { slug: 'fractions_decimals', name: 'Fractions & Decimals', study: 'fractions_decimals' },
+  { slug: 'measurement', name: 'Measurement', study: 'measurement' },
+  { slug: 'statistics', name: 'Statistics', study: 'statistics' },
+  { slug: 'algebra_sequences', name: 'Algebra & Sequences', study: 'algebra_sequences' },
+];
+const ALL_TOPICS = ENGLISH.concat(MATHS);
+const P6_STAGES = ['Warm-Up', 'Skill Builder', 'Step-Up', 'P7 Ready'];
+const P7_STAGES = ['Foundations Check', 'Topic Mastery', 'Speed & Accuracy', 'Exam Ready'];
+const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+let state = {
+  name: 'Student',
+  yearGroup: 'P6',
+  sessionsCount: 0,
+  weekDoneCount: 0,
+  recentSessions: [],
+  questionResults: [],
+  subscribed: false,
+  hasBilling: false,
+  baselineNeeded: false,
+  trialLocked: false,
+  kids: [],
+  selectedChildId: null,
+  parentId: null,
+  accessToken: null,
+};
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2600);
+}
 
 async function signOut() {
   await sb.auth.signOut();
@@ -802,522 +553,401 @@ async function openPortal() {
   errEl.classList.remove('visible');
   btn.textContent = 'Loading…';
   btn.disabled = true;
-
   try {
     const { data: sessionData } = await sb.auth.getSession();
     const email = sessionData?.session?.user?.email;
     if (!email) throw new Error('Not signed in');
-
     const res = await fetch('/api/subscription?action=portal', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email }),
     });
-
     const json = await res.json();
     if (!res.ok || !json.url) throw new Error(json.error || 'Could not open portal');
-
     window.location.href = json.url;
-
   } catch (err) {
     console.error('Portal error:', err);
     errEl.classList.add('visible');
-    btn.textContent = 'Manage Subscription';
+    btn.textContent = 'Manage subscription';
     btn.disabled = false;
   }
 }
 
-function comingSoon() {
-  alert('Coming soon! This feature is being built. 🚀');
+function dayKey(d) {
+  const x = new Date(d);
+  return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
 }
 
-function weeksUntil(examYear) {
-  if (!examYear) return null;
-  const diff = new Date(examYear, 10, 15) - new Date();
-  return diff > 0 ? Math.ceil(diff / 604800000) : 0;
+function sessionDays(sessions) {
+  const set = new Set();
+  (sessions || []).forEach(s => { if (s.completed_at) set.add(dayKey(s.completed_at)); });
+  const ls = JSON.parse(localStorage.getItem('star_sessions') || '[]');
+  ls.forEach(s => { if (s.date) set.add(dayKey(s.date)); });
+  return set;
 }
 
-// Phase-based rotation entries
-const MINI_MOCK     = { icon: '⚡', name: 'Mini Mock',                href: 'study.html?mode=mini-mock' };
-const TOPIC_SPRINT  = { icon: '🎯', name: 'Topic Sprint',             href: 'study.html?mode=topic' };
-const FULL_MOCK     = { icon: '📝', name: 'Full Mock',                href: 'mock.html' };
-const GUARDIAN_TEST = { icon: '🖨️', name: 'Guardian Supervised Test', href: 'real-life-test.html' };
-
-// Maps DB session_type → display entry for completed cards
-const SESSION_TYPE_MAP = {
-  mini_sprint:    MINI_MOCK,
-  topic_sprint:   TOPIC_SPRINT,
-  full_mock:      FULL_MOCK,
-  real_life_test: GUARDIAN_TEST,
-};
-
-function buildRotation(yearGroup, weeks) {
-  if (yearGroup !== 'P7') {
-    // P6: Mini Mock × 2, Topic Sprint × 1 (Full Mock suggested monthly, not in daily rotation)
-    return [MINI_MOCK, TOPIC_SPRINT, MINI_MOCK];
+function computeStreak(sessions) {
+  const days = sessionDays(sessions);
+  if (days.size === 0) return 0;
+  const today = new Date(); today.setHours(0,0,0,0);
+  let cursor = new Date(today);
+  if (!days.has(dayKey(cursor))) {
+    cursor.setDate(cursor.getDate() - 1);
+    if (!days.has(dayKey(cursor))) return 0;
   }
-  if (weeks !== null && weeks < 8) {
-    // P7 final 8 weeks: intensive mock phase
-    return [FULL_MOCK, GUARDIAN_TEST, MINI_MOCK, FULL_MOCK, TOPIC_SPRINT];
+  let streak = 0;
+  while (days.has(dayKey(cursor))) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
   }
-  if (weeks !== null && weeks <= 20) {
-    // P7 8–20 weeks: building exam stamina
-    return [MINI_MOCK, TOPIC_SPRINT, MINI_MOCK, FULL_MOCK, GUARDIAN_TEST];
-  }
-  // P7 20+ weeks (or exam year not set): foundation phase
-  return [MINI_MOCK, TOPIC_SPRINT, MINI_MOCK, FULL_MOCK];
+  return streak;
 }
 
-const DAY_MAPS = {
-  1: ['Wed'],
-  2: ['Tue','Thu'],
-  3: ['Mon','Wed','Fri'],
-  4: ['Mon','Tue','Thu','Fri'],
-  5: ['Mon','Tue','Wed','Thu','Fri'],
-  6: ['Mon','Tue','Wed','Thu','Fri','Sat'],
-  7: ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
-};
-
-const TOPIC_FRIENDLY = {
-  punctuation:           'Punctuation',
-  grammar:               'Grammar',
-  spelling:              'Spelling',
-  vocabulary:            'Vocabulary',
-  comprehension_mc:      'Comprehension',
-  comprehension_written: 'Comprehension (Written)',
-  arithmetic:            'Arithmetic',
-  geometry:              'Geometry',
-  fractions_decimals:    'Fractions & Decimals',
-  measurement:           'Measurement',
-  statistics:            'Statistics',
-  algebra_sequences:     'Algebra & Sequences',
-};
-function friendlyTopicName(slug) {
-  return TOPIC_FRIENDLY[slug] || (slug || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+function starsForSession(s) {
+  const total = Number(s.total_questions) || 0;
+  const score = Number(s.score) || 0;
+  if (total <= 0) return 1;
+  const pct = score / total;
+  if (pct >= 1) return 3;
+  if (pct >= 0.8) return 2;
+  return 1;
 }
 
-function getTodayRec(yearGroup, weeks, sessionsPerWeek, weekDone, weakTopic) {
-  const target = Math.max(1, Math.min(7, sessionsPerWeek || 3));
-  const done   = weekDone || 0;
-  const qCount = yearGroup === 'P7' ? 15 : 10;
-
-  // Week complete
-  if (done >= target) {
-    return { title: 'Mini Mock', sub: 'Week target hit — bonus sprint to keep the momentum going!', href: 'study.html?mode=mini-mock' };
+function computeStars(sessions, qr) {
+  if (sessions && sessions.length) {
+    return sessions.reduce((n, s) => n + starsForSession(s), 0);
   }
-
-  const rotation = buildRotation(yearGroup, weeks);
-  const next     = rotation[done % rotation.length];
-
-  let href = next.href;
-  let sub;
-
-  if (next.name === 'Topic Sprint') {
-    if (weakTopic) {
-      href = `study.html?topic=${encodeURIComponent(weakTopic)}&mode=topic`;
-      sub  = `Focus on ${friendlyTopicName(weakTopic)} — your weakest area. Session ${done + 1} of ${target} this week.`;
-    } else {
-      sub = `Session ${done + 1} of ${target} — pick a topic and focus on your weakest area.`;
-    }
-  } else if (next.name === 'Mini Mock') {
-    // Mini Mock is always mixed — never describe it as topic-focused
-    sub = `${qCount} mixed questions, instant feedback. Session ${done + 1} of ${target} this week — let's go!`;
-  } else if (next.name === 'Full Mock') {
-    sub = `Session ${done + 1} of ${target} — 56 questions in full exam format. Give it your best shot!`;
-  } else if (next.name === 'Guardian Supervised Test') {
-    sub = `Print this test, sit it under timed conditions, and ask a parent or guardian to mark it using the answer key.`;
-  } else {
-    const remaining = target - done;
-    sub = `${remaining} session${remaining !== 1 ? 's' : ''} left this week.`;
-  }
-
-  return { title: next.name, sub, href };
+  const lsScore = parseInt(localStorage.getItem('star_last_score') || '', 10);
+  if (!isNaN(lsScore)) return lsScore >= 80 ? 2 : 1;
+  if (qr && qr.length) return Math.max(1, Math.round(qr.filter(r => r.correct).length / 10));
+  return 0;
 }
 
-function buildSkillsMap(count, qrData, showReport = false) {
-  const el = (id) => document.getElementById(id);
-  if (el('sessions-needed')) el('sessions-needed').textContent = count >= 1 ? 0 : 1;
-  if (el('sessions-done'))   el('sessions-done').textContent   = count;
-  if (el('skills-bar'))      el('skills-bar').style.width      = (count >= 1 ? 100 : 0) + '%';
-  el('skills-sub').textContent = count >= 1
-    ? 'Updated after every session'
-    : 'Unlocks after your first sprint';
-  if (count < 1) return;
-  if (el('skills-locked')) el('skills-locked').style.display = 'none';
-
-  const topicMap = {};
-  (qrData || []).forEach(r => {
+function topicStats(qr) {
+  const map = {};
+  ALL_TOPICS.forEach(t => { map[t.slug] = { correct: 0, total: 0 }; });
+  (qr || []).forEach(r => {
     if (!r.topic) return;
-    if (!topicMap[r.topic]) topicMap[r.topic] = { correct: 0, total: 0 };
-    topicMap[r.topic].total++;
-    if (r.correct) topicMap[r.topic].correct++;
+    let slug = r.topic;
+    if (slug === 'comprehension_mc' || slug === 'comprehension_written') slug = 'comprehension';
+    if (!map[slug]) map[slug] = { correct: 0, total: 0 };
+    map[slug].total++;
+    if (r.correct) map[slug].correct++;
   });
+  return map;
+}
 
-  const skills = Object.entries(topicMap)
-    .filter(([, v]) => v.total >= 2)
-    .map(([name, v]) => {
-      const accuracy = Math.round(v.correct / v.total * 100);
-      const c = accuracy >= 71 ? 'green' : accuracy >= 41 ? 'amber' : 'red';
-      return { name, pct: accuracy, c };
+function accuracyFor(slugs, stats) {
+  let c = 0, t = 0;
+  slugs.forEach(s => { c += stats[s]?.correct || 0; t += stats[s]?.total || 0; });
+  return t ? Math.round(c / t * 100) : null;
+}
+
+function overallAccuracy(qr) {
+  if (!qr || !qr.length) return 0;
+  return Math.round(qr.filter(r => r.correct).length / qr.length * 100);
+}
+
+function detectStage(yearGroup, sessionsCount, accuracy) {
+  const n = sessionsCount || 0;
+  if (n < 3) return 1;
+  if (n < 8) return 2;
+  if (n < 16 || accuracy < (yearGroup === 'P7' ? 75 : 70)) return 3;
+  return 4;
+}
+
+function stageNames(yearGroup) {
+  return yearGroup === 'P7' ? P7_STAGES : P6_STAGES;
+}
+
+function weakestTopics(stats, limit) {
+  return ALL_TOPICS
+    .map(t => {
+      const s = stats[t.slug] || { correct: 0, total: 0 };
+      const pct = s.total ? Math.round(s.correct / s.total * 100) : -1;
+      return { ...t, pct, total: s.total };
     })
-    .sort((a, b) => a.pct - b.pct); // weakest first
+    .sort((a, b) => {
+      if (a.total === 0 && b.total === 0) return 0;
+      if (a.total === 0) return -1;
+      if (b.total === 0) return 1;
+      return a.pct - b.pct;
+    })
+    .slice(0, limit);
+}
 
-  const container = document.getElementById('skills-container');
-  if (skills.length === 0) {
-    container.innerHTML += `<p style="color:var(--text-mid);font-size:.85rem;margin-top:12px;">Complete more sessions to unlock your Skills Map.</p>`;
-    return;
+function sessionHref(kind, topic) {
+  if (state.trialLocked) return 'pricing.html';
+  if (state.baselineNeeded && kind !== 'checkpoint') return '#';
+  if (kind === 'checkpoint') return 'study.html?mode=mini-mock';
+  if (kind === 'mock') return 'mock.html';
+  return 'study.html?topic=' + encodeURIComponent(topic) + '&mode=topic';
+}
+
+function buildPath() {
+  const names = stageNames(state.yearGroup);
+  const acc = overallAccuracy(state.questionResults);
+  const stage = detectStage(state.yearGroup, state.sessionsCount, acc);
+  const stageStart = stage === 1 ? 0 : stage === 2 ? 3 : stage === 3 ? 8 : 16;
+  const inStage = Math.max(0, (state.sessionsCount || 0) - stageStart);
+  const weak = weakestTopics(topicStats(state.questionResults), 4);
+  const stones = [];
+  for (let i = 0; i < 4; i++) {
+    const topic = weak[i % weak.length];
+    stones.push({
+      kind: 'sprint',
+      title: topic.name + ' Sprint',
+      sub: 'Focused practice',
+      href: sessionHref('sprint', topic.study),
+      done: inStage > i,
+    });
   }
-
-  const grid = document.createElement('div');
-  grid.className = 'skills-grid';
-  skills.forEach(s => {
-    const chip = document.createElement('div');
-    chip.className = `skill-chip ${s.c}`;
-    chip.innerHTML = `<div class="skill-name">${formatTopicName(s.name)}</div><div class="skill-pct">${s.pct}% accuracy</div>`;
-    grid.appendChild(chip);
+  const checkpointHref = (state.yearGroup === 'P7' && stage === 4)
+    ? sessionHref('mock')
+    : sessionHref('checkpoint');
+  stones.push({
+    kind: 'checkpoint',
+    title: (state.yearGroup === 'P7' && stage === 4) ? 'Exam Checkpoint' : 'Stage Checkpoint',
+    sub: (state.yearGroup === 'P7' && stage === 4) ? 'Full mock paper' : 'Mixed questions, instant feedback',
+    href: checkpointHref,
+    done: inStage >= 5 || (stage < 4 && state.sessionsCount >= (stage === 1 ? 3 : stage === 2 ? 8 : 16)),
   });
-  container.appendChild(grid);
-  buildRecommendations(skills, qrData);
-  if (showReport || count >= 3) showBaselineReportCard(skills);
-}
 
-function formatTopicName(raw) {
-  const map = {
-    fractions_decimals: 'Fractions & Decimals',
-    comprehension_mc: 'Comprehension',
-    comprehension_written: 'Comprehension (Written)',
-    algebra_sequences: 'Algebra & Sequences',
-    arithmetic: 'Arithmetic',
-    geometry: 'Geometry',
-    measurement: 'Measurement',
-    statistics: 'Statistics',
-    punctuation: 'Punctuation',
-    grammar: 'Grammar',
-    spelling: 'Spelling',
-    vocabulary: 'Vocabulary',
-  };
-  return map[raw] || raw.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-}
-
-function buildRecommendations(skills, qrData) {
-  const section = document.getElementById('recommendations-section');
-  const card    = document.getElementById('recs-card');
-  if (!section || !card) return;
-
-  const locked = window._paywallActive || window._trialLocked;
-  const weak   = skills.filter(s => s.pct < 70).slice(0, 3);
-
-  if (weak.length > 0) {
-    card.innerHTML = `
-      <div class="recs-card-title">Your weakest topics right now</div>
-      <div class="recs-card-sub">Practice these to boost your score</div>
-      ${weak.map(s => {
-        const label = formatTopicName(s.name);
-        const href  = locked
-          ? 'pricing.html'
-          : `study.html?topic=${encodeURIComponent(s.name)}&mode=topic`;
-        return `
-          <div class="rec-item">
-            <span class="rec-pct-badge ${s.c}">${s.pct}%</span>
-            <span class="rec-topic-name">${label}</span>
-            <a class="rec-btn" href="${href}">Practice →</a>
-          </div>`;
-      }).join('')}
-    `;
-    section.style.display = '';
-    return;
+  let currentIdx = stones.findIndex(s => !s.done);
+  if (currentIdx < 0) currentIdx = stones.length - 1;
+  if (state.baselineNeeded) {
+    stones.forEach((s, i) => {
+      s.kind = 'checkpoint';
+      s.title = 'Checkpoint ' + (i + 1);
+      s.sub = 'Mixed questions to map strengths';
+      s.href = sessionHref('checkpoint');
+      s.done = state.sessionsCount > i;
+    });
+    currentIdx = Math.min(state.sessionsCount, stones.length - 1);
   }
 
-  // All topics above threshold — check for untried topics
-  const attempted = new Set((qrData || []).map(r => r.topic).filter(Boolean));
-  const untried   = Object.keys(TOPIC_FRIENDLY).filter(t => !attempted.has(t));
-
-  if (untried.length > 0) {
-    const topicSlug = untried[0];
-    const topicName = TOPIC_FRIENDLY[topicSlug];
-    const href = locked ? 'pricing.html' : `study.html?topic=${encodeURIComponent(topicSlug)}&mode=topic`;
-    card.innerHTML = `
-      <div class="recs-card-title">Try a new topic!</div>
-      <div class="recs-card-sub">You haven't practised ${topicName} yet.</div>
-      <div class="rec-item" style="margin-top:8px;">
-        <span class="rec-topic-name">${topicName}</span>
-        <a class="rec-btn" href="${href}">Start →</a>
-      </div>
-    `;
+  const current = stones[currentIdx];
+  document.getElementById('stage-kicker').textContent =
+    state.yearGroup + ' Journey · Stage ' + stage + ' of 4 · ' + names[stage - 1];
+  document.getElementById('hero-title').textContent = current.title;
+  document.getElementById('hero-sub').textContent = state.baselineNeeded
+    ? 'Complete 3 Checkpoints so STAR can build a personal plan.'
+    : current.sub + ' · ' + names[stage - 1];
+  const start = document.getElementById('hero-start');
+  start.href = current.href;
+  start.textContent = current.kind === 'checkpoint' ? 'Start Checkpoint' : 'Start Sprint';
+  document.getElementById('hero-card').classList.toggle('locked', !!state.trialLocked);
+  if (state.trialLocked) {
+    document.getElementById('hero-title').textContent = 'Ask a parent to unlock STAR';
+    document.getElementById('hero-sub').textContent = 'A parent can start the free trial from Parent View.';
+    start.href = '#';
+    start.textContent = 'Open Parent View';
+    start.onclick = function (e) { e.preventDefault(); openParentGate(); };
   } else {
-    const href = locked ? 'pricing.html' : 'mock.html';
-    card.innerHTML = `
-      <div class="recs-card-title">Doing great — keep all topics sharp!</div>
-      <div class="recs-card-sub">Why not challenge yourself with a Full Mock?</div>
-      <div class="rec-item" style="margin-top:8px;">
-        <span class="rec-topic-name">Full Mock — 56 questions</span>
-        <a class="rec-btn" href="${href}">Take Mock →</a>
-      </div>
-    `;
+    start.onclick = null;
   }
-  section.style.display = '';
+
+  const list = document.getElementById('path-list');
+  list.innerHTML = stones.map((s, i) => {
+    const cls = ['path-step', s.kind === 'checkpoint' ? 'checkpoint' : '', s.done ? 'done' : '', i === currentIdx ? 'current' : '', (!s.done && i !== currentIdx) || (state.baselineNeeded && s.kind !== 'checkpoint' && i > currentIdx) ? 'locked' : ''].join(' ');
+    const lockedNow = state.baselineNeeded && i > currentIdx;
+    const href = (lockedNow || (!s.done && i !== currentIdx)) ? '#' : s.href;
+    const icon = s.done ? '✓' : (s.kind === 'checkpoint' ? '🏁' : String(i + 1));
+    return `<a class="${cls}" href="${href}" ${href === '#' ? 'onclick="return lockedTap(event)"' : ''}>
+      <div class="path-rail"><div class="path-dot">${icon}</div><div class="path-line"></div></div>
+      <div class="path-card"><h3>${s.title}</h3><p>${s.done ? 'Completed' : i === currentIdx ? 'Up next' : 'Locked until earlier steps are done'}</p></div>
+    </a>`;
+  }).join('');
+
+  return { stage, names, current };
 }
 
-function buildTopics(toReview, hasData, qrData) {
-  const grid  = document.getElementById('topic-grid');
-  const count = document.getElementById('topics-count');
-  grid.innerHTML = '';
-  if (!hasData) {
-    count.textContent = '';
-    grid.innerHTML = `<div class="no-data-state"><div class="nd-icon">🚀</div><h3>No sprints completed yet</h3><p>Complete your first sprint and your topics to review will appear here.</p></div>`;
-    return;
-  }
-  if (toReview.length === 0) {
-    count.textContent = '';
-    const locked    = window._paywallActive || window._trialLocked;
-    const attempted = new Set((qrData || []).map(r => r.topic).filter(Boolean));
-    const untried   = Object.keys(TOPIC_FRIENDLY).filter(t => !attempted.has(t));
-    if (untried.length > 0) {
-      const topicSlug = untried[0];
-      const topicName = TOPIC_FRIENDLY[topicSlug];
-      const href = locked ? 'pricing.html' : `study.html?topic=${encodeURIComponent(topicSlug)}&mode=topic`;
-      grid.innerHTML = `<div class="empty-topics"><div class="ace">🌟</div><h3>Try a new topic!</h3><p>You haven't practised ${topicName} yet.</p><a href="${href}" style="display:inline-block;margin-top:14px;background:var(--orange);color:#fff;padding:10px 22px;border-radius:10px;font-weight:800;font-size:.88rem;text-decoration:none;">Start ${topicName} →</a></div>`;
-    } else {
-      const href = locked ? 'pricing.html' : 'mock.html';
-      grid.innerHTML = `<div class="empty-topics"><div class="ace">🏆</div><h3>Doing great — keep all topics sharp!</h3><p>Why not challenge yourself with a Full Mock?</p><a href="${href}" style="display:inline-block;margin-top:14px;background:var(--orange);color:#fff;padding:10px 22px;border-radius:10px;font-weight:800;font-size:.88rem;text-decoration:none;">Take a Full Mock →</a></div>`;
-    }
-    return;
-  }
-  count.textContent = toReview.length + ' topic' + (toReview.length > 1 ? 's' : '');
-  const CORBETT_URLS = {
-    arithmetic:        'https://corbettmathsprimary.com/2018/05/30/addition-video/',
-    geometry:          'https://corbettmathsprimary.com/2018/07/18/2d-shapes-video/',
-    fractions_decimals:'https://corbettmathsprimary.com/2018/07/24/fractions-decimals-and-percentages-video/',
-    measurement:       'https://corbettmathsprimary.com/2018/07/31/units-length-video/',
-    statistics:        'https://corbettmathsprimary.com/2018/06/01/bar-charts-video/',
-    algebra_sequences: 'https://corbettmathsprimary.com/2018/07/31/sequences-video/',
-  };
-  const BITESIZE_URLS = {
-    punctuation:           'https://www.bbc.co.uk/bitesize/topics/zpmws82',
-    grammar:               'https://www.bbc.co.uk/bitesize/topics/znxjfdm',
-    spelling:              'https://www.bbc.co.uk/bitesize/topics/zt78p9q',
-    vocabulary:            'https://www.bbc.co.uk/bitesize/primary#ni',
-    comprehension_mc:      'https://www.bbc.co.uk/bitesize/primary#ni',
-    comprehension_written: 'https://www.bbc.co.uk/bitesize/primary#ni',
-  };
-  const READING_TIPS = {
-    vocabulary:            'The best vocabulary builder is reading! Visit your local library and pick a book at your level 📚',
-    comprehension_mc:      'The best comprehension practice is reading! Ask your local library for books recommended for your age group 📖',
-    comprehension_written: 'The best comprehension practice is reading! Ask your local library for books recommended for your age group 📖',
-  };
-  toReview.forEach(item => {
-    const topicKey = (item.topic || '').toLowerCase().replace(/\s+/g, '_');
-    const isMaths  = CORBETT_URLS.hasOwnProperty(topicKey);
-    const type     = isMaths ? 'maths' : 'english';
-    const videoUrl = item.videoUrl ||
-      (isMaths
-        ? (CORBETT_URLS[topicKey] || 'https://corbettmathsprimary.com/?s=' + encodeURIComponent(item.topic || ''))
-        : (BITESIZE_URLS[topicKey] || 'https://www.bbc.co.uk/bitesize/search?q=' + encodeURIComponent(item.topic || '')));
-    const readingTip = READING_TIPS[topicKey] || '';
-    const card = document.createElement('div');
-    card.className = 'topic-card';
-    card.innerHTML = `
-      <div>
-        <div class="topic-meta">
-          <span class="topic-type-badge ${isMaths?'badge-maths':'badge-english'}">${isMaths?'📐 Maths':'📖 English'}</span>
-          <span class="topic-source-tag">${isMaths?'CorbettMaths':'BBC Bitesize'}</span>
-        </div>
-        <div class="topic-name">${item.topic}</div>
-        ${readingTip ? `<div class="topic-reading-tip">${readingTip}</div>` : ''}
-      </div>
-      <a class="btn-tutorial ${isMaths?'btn-corbett':'btn-bitesize'}" href="${videoUrl}" target="_blank" rel="noopener">▶ Watch Tutorial</a>`;
-    grid.appendChild(card);
-  });
+function lockedTap(e) {
+  e.preventDefault();
+  if (state.baselineNeeded) showToast('Finish the Checkpoint first to unlock this step.');
+  else showToast('Finish the current step to unlock this one.');
+  return false;
 }
 
-function buildWeeklySchedule(sessionsPerWeek, weekDone, yearGroup, weeks, weekSessions) {
-  const target      = Math.max(1, Math.min(7, sessionsPerWeek || 3));
-  const done        = Math.min(weekDone || 0, target);
-  const pct         = Math.round((done / target) * 100);
-  const rotation    = buildRotation(yearGroup || 'P6', weeks ?? null);
-  const completedTypes = Array.isArray(weekSessions) ? weekSessions : [];
-
-  document.getElementById('week-done-num').textContent    = done;
-  document.getElementById('week-target-num').textContent  = target;
-
-  const fill  = document.getElementById('week-progress-fill');
-  fill.style.width = pct + '%';
-  if (done >= target) fill.classList.add('full');
-
-  const label = document.getElementById('week-target-label');
-  if (done >= target) {
-    label.textContent = '🎉 Week complete — amazing work! Rest up or do a bonus sprint.';
-    label.classList.add('complete');
-  } else {
-    const left = target - done;
-    label.textContent = `${left} session${left !== 1 ? 's' : ''} left to hit your weekly target`;
+function renderTopics() {
+  const stats = topicStats(state.questionResults);
+  const weak = weakestTopics(stats, 2).filter(t => t.total > 0 || state.sessionsCount > 0);
+  const rec = new Set((weak.length ? weak : weakestTopics(stats, 2)).map(t => t.slug));
+  function card(t) {
+    const s = stats[t.slug] || { correct: 0, total: 0 };
+    const pct = s.total ? Math.round(s.correct / s.total * 100) : 0;
+    let href = sessionHref('sprint', t.study);
+    if (state.baselineNeeded) href = '#';
+    return `<a class="topic-card${rec.has(t.slug) ? ' recommended' : ''}" href="${href}" ${href === '#' ? 'onclick="return lockedTap(event)"' : ''}>
+      <div class="topic-card-top"><h3>${t.name}</h3>${rec.has(t.slug) ? '<span class="rec-badge">Recommended</span>' : ''}</div>
+      <div class="bar${pct >= 70 ? ' good' : ''}"><span style="width:${pct}%"></span></div>
+      <div class="topic-pct">${s.total ? pct + '% mastery' : 'Not started yet'}</div>
+    </a>`;
   }
-
-  const days      = DAY_MAPS[target] || DAY_MAPS[3];
-  const container = document.getElementById('week-cards');
-  container.innerHTML = '';
-  let nextFlagged = false;
-
-  for (let i = 0; i < target; i++) {
-    const isDone     = i < done;
-    const isNext     = !isDone && !nextFlagged;
-    if (isNext) nextFlagged = true;
-    const isUpcoming = !isDone && !isNext;
-
-    // For completed slots use the actual session type; fall back to rotation for display
-    const sess = isDone
-      ? (SESSION_TYPE_MAP[completedTypes[i]] || rotation[i % rotation.length])
-      : rotation[i % rotation.length];
-
-    const card = document.createElement(isDone ? 'div' : 'a');
-    if (!isDone) card.href = window._paywallActive ? 'pricing.html' : sess.href;
-    card.className = 'week-card' + (isDone ? ' done' : isNext ? ' today' : ' upcoming');
-
-    card.innerHTML =
-      (isDone ? '<span class="week-card-tick">✓</span>' : '') +
-      `<div class="week-card-day">${days[i]}</div>` +
-      `<div class="week-card-icon">${sess.icon}</div>` +
-      `<div class="week-card-name">${sess.name}</div>` +
-      (isNext ? '<div class="week-card-next-badge">Up next</div>' : '');
-
-    container.appendChild(card);
-  }
-
-  // P6 monthly mock tip
-  if ((yearGroup || 'P6') !== 'P7') {
-    const tip = document.createElement('p');
-    tip.style.cssText = 'margin-top:12px;font-size:.8rem;color:var(--text-mid);text-align:center;';
-    tip.textContent = '💡 A Full Mock once a month is great for P6 — tap the Full Mock card below to try one.';
-    container.parentElement.appendChild(tip);
-  }
+  document.getElementById('english-topics').innerHTML = ENGLISH.map(card).join('');
+  document.getElementById('maths-topics').innerHTML = MATHS.map(card).join('');
 }
 
-function showBaselineToast() {
-  let toast = document.getElementById('baseline-toast');
-  if (!toast) {
-    toast = document.createElement('div');
-    toast.id = 'baseline-toast';
-    toast.className = 'baseline-toast';
-    document.body.appendChild(toast);
-  }
-  toast.textContent = '🎯 Complete your baseline sprint first to unlock this feature.';
-  toast.classList.add('show');
-  setTimeout(() => toast.classList.remove('show'), 2800);
+function renderStars(streak, stars) {
+  document.getElementById('streak-pill').textContent = '🔥 ' + streak;
+  document.getElementById('stars-pill').textContent = '⭐ ' + stars;
+  document.getElementById('stars-total').textContent = String(stars);
+
+  const days = sessionDays(state.recentSessions);
+  const now = new Date();
+  const monday = new Date(now);
+  monday.setHours(0,0,0,0);
+  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  const strip = document.getElementById('week-strip');
+  strip.innerHTML = DAY_LABELS.map((label, i) => {
+    const d = new Date(monday); d.setDate(monday.getDate() + i);
+    const on = days.has(dayKey(d));
+    return `<div class="week-day${on ? ' on' : ''}"><div class="d">${label}</div><div class="m">${on ? '⭐' : '·'}</div></div>`;
+  }).join('');
+
+  const best = Math.max(0, ...state.recentSessions.map(s => {
+    const t = Number(s.total_questions) || 0;
+    return t ? Math.round((Number(s.score) || 0) / t * 100) : 0;
+  }), parseInt(localStorage.getItem('star_last_score') || '0', 10) || 0);
+  const hasCheckpoint = state.recentSessions.some(s => s.session_type === 'mini_sprint' || s.session_type === 'full_mock');
+  const badges = [
+    { id: 'first', ico: '🌱', nm: 'First Sprint', ds: 'Finish one session', earned: state.sessionsCount >= 1 },
+    { id: 'streak3', ico: '🔥', nm: '3-day streak', ds: 'Practise 3 days running', earned: streak >= 3 },
+    { id: 'streak7', ico: '🏅', nm: 'Week of STAR', ds: 'Practise 7 days running', earned: streak >= 7 },
+    { id: 'stars10', ico: '⭐', nm: '10 stars', ds: 'Collect 10 stars', earned: stars >= 10 },
+    { id: 'stars50', ico: '🌟', nm: '50 stars', ds: 'Collect 50 stars', earned: stars >= 50 },
+    { id: 'check', ico: '🏁', nm: 'Checkpoint', ds: 'Finish a Stage Checkpoint', earned: hasCheckpoint || state.sessionsCount >= 1 },
+    { id: 'ace', ico: '🏆', nm: 'High score', ds: 'Score 80% or more', earned: best >= 80 },
+  ];
+  document.getElementById('badge-grid').innerHTML = badges.map(b =>
+    `<div class="badge${b.earned ? ' earned' : ''}"><div class="ico">${b.ico}</div><div class="nm">${b.nm}</div><div class="ds">${b.earned ? 'Earned' : b.ds}</div></div>`
+  ).join('');
 }
 
-function applyTrialLock() {
-  window._trialLocked = true;
+function renderParent(stageInfo, streak) {
+  const stats = topicStats(state.questionResults);
+  const mathsAcc = accuracyFor(MATHS.map(t => t.slug), stats);
+  const engAcc = accuracyFor(['punctuation','grammar','spelling','vocabulary','comprehension'], stats);
+  document.getElementById('p-stage').textContent = stageInfo.stage + ' of 4';
+  document.getElementById('p-week').textContent = String(state.weekDoneCount || 0);
+  document.getElementById('p-maths').textContent = mathsAcc == null ? '—' : mathsAcc + '%';
+  document.getElementById('p-english').textContent = engAcc == null ? '—' : engAcc + '%';
 
-  // Lock action pair buttons (Take a Mock, Study by Topic)
-  document.querySelectorAll('.ap-btn').forEach(btn => {
-    btn.href = 'pricing.html';
-  });
+  const ranked = ALL_TOPICS.map(t => {
+    const s = stats[t.slug] || { correct: 0, total: 0 };
+    return { ...t, pct: s.total ? Math.round(s.correct / s.total * 100) : 0, total: s.total };
+  }).sort((a, b) => b.pct - a.pct);
+  const best = ranked.find(t => t.total > 0);
+  const focus = [...ranked].reverse().find(t => t.total > 0) || ranked[ranked.length - 1];
+  if (state.sessionsCount === 0) {
+    document.getElementById('praise-title').textContent = 'Ready when they are';
+    document.getElementById('praise-body').textContent = state.name + ' has not finished a sprint yet. A short first Checkpoint is a lovely place to start.';
+  } else if (best) {
+    document.getElementById('praise-title').textContent = best.name + ' is looking strong';
+    document.getElementById('praise-body').textContent =
+      'This week, praise ' + state.name + ' for ' + best.name.toLowerCase() +
+      ' (' + best.pct + '%). ' + (streak ? 'The ' + streak + '-day streak is worth a mention too.' : 'Showing up for practice is the win.');
+  }
 
-  // Lock ALL mode cards including Mini Mock — no sessions available before subscribing
-  const lockIds = ['mode-mini', 'mode-sprint', 'mode-mock', 'mode-guardian', 'mode-chat'];
-  lockIds.forEach(id => {
-    const card = document.getElementById(id);
-    if (!card) return;
-    card.classList.add('trial-locked');
-    card.href = 'pricing.html';
-    card.onclick = null;
-    if (!card.querySelector('.trial-lock-badge')) {
-      const badge = document.createElement('span');
-      badge.className = 'trial-lock-badge';
-      badge.textContent = '🔒 Subscribe';
-      card.appendChild(badge);
-    }
-  });
+  document.getElementById('parent-topics').innerHTML = '<div class="section-title" style="margin-top:0">Topic progress</div>' +
+    ALL_TOPICS.map(t => {
+      const s = stats[t.slug] || { correct: 0, total: 0 };
+      const pct = s.total ? Math.round(s.correct / s.total * 100) : 0;
+      const focusNext = focus && t.slug === focus.slug;
+      return `<div class="p-topic"><div class="p-topic-row"><span>${t.name}</span><span class="${focusNext ? 'tag-focus' : 'tag-ok'}">${focusNext ? 'Focus next' : (s.total ? 'On track' : 'Not started')}</span></div><div class="bar${pct >= 70 ? ' good' : ''}"><span style="width:${pct}%"></span></div></div>`;
+    }).join('');
+
+  const sel = document.getElementById('child-switcher');
+  sel.innerHTML = state.kids.map(k => `<option value="${k.id}"${k.id === state.selectedChildId ? ' selected' : ''}>${k.name || 'Child'} · ${k.year_group || ''}</option>`).join('');
 }
 
-function applyBaselineLock(sessionsCount, yearGroup) {
-  const completed = sessionsCount || 0;
-  const remaining = Math.max(0, 3 - completed);
-  console.log('[dashboard] applyBaselineLock — completed:', completed, 'remaining:', remaining);
-
-  // Banner text depends on how many have been done
-  let bannerStrong;
-  if (completed === 0) {
-    bannerStrong = 'Complete 3 Mini Mocks to unlock your personalised plan';
-  } else {
-    const completedLabel = completed === 1 ? '1 Mini Mock completed ✅' : completed + ' Mini Mocks completed ✅';
-    const moreLabel      = remaining === 1 ? 'complete 1 more' : 'complete ' + remaining + ' more';
-    bannerStrong = completedLabel + ' — ' + moreLabel + ' to unlock your personalised plan';
+function switchTab(tab) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  const panel = document.getElementById('tab-' + tab);
+  if (panel) panel.classList.add('active');
+  if (tab === 'star') {
+    const frame = document.getElementById('star-frame');
+    if (frame.getAttribute('src') === 'about:blank') frame.src = 'star-chat.html?embed=1';
   }
+  history.replaceState({}, '', 'dashboard.html#' + tab);
+}
 
-  // 1. Banner above today card
-  const todayCard = document.getElementById('today-card');
-  const banner = document.createElement('div');
-  banner.className = 'baseline-banner';
-  banner.innerHTML = `
-    <span class="baseline-banner-icon">🎯</span>
-    <div class="baseline-banner-text">
-      <strong>${bannerStrong}</strong>
-    </div>
-    <a href="study.html?mode=mini-mock" class="baseline-banner-btn">Start Mini Mock →</a>`;
-  todayCard.before(banner);
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
 
-  // 2. Today card — single prominent CTA
-  document.getElementById('today-title').textContent = '🎯 Complete Your Baseline Mini Mock';
-  document.getElementById('today-sub').textContent   = (yearGroup === 'P7' ? '15' : '10') + ' mixed questions — STAR builds your personalised training plan the moment you finish.';
-  todayCard.href = 'study.html?mode=mini-mock';
+let holdTimer = null;
+let holdStart = 0;
+function openParentGate() {
+  document.getElementById('gate-modal').classList.add('open');
+  document.getElementById('gate-answer').value = '';
+}
+function closeParentGate() {
+  document.getElementById('gate-modal').classList.remove('open');
+  resetHold();
+}
+function openParentView() {
+  closeParentGate();
+  document.body.classList.add('parent-open');
+}
+function closeParentView() {
+  document.body.classList.remove('parent-open');
+}
+function resetHold() {
+  clearInterval(holdTimer);
+  holdTimer = null;
+  document.getElementById('hold-fill').style.width = '0';
+}
+function startHold() {
+  holdStart = Date.now();
+  resetHold();
+  holdTimer = setInterval(() => {
+    const pct = Math.min(100, ((Date.now() - holdStart) / 2000) * 100);
+    document.getElementById('hold-fill').style.width = pct + '%';
+    if (pct >= 100) { resetHold(); openParentView(); }
+  }, 40);
+}
+function submitGateMath() {
+  const v = parseInt(document.getElementById('gate-answer').value, 10);
+  if (v === 56) openParentView();
+  else showToast('Try again — or hold the button.');
+}
+const holdBtn = document.getElementById('hold-btn');
+holdBtn.addEventListener('mousedown', startHold);
+holdBtn.addEventListener('touchstart', function (e) { e.preventDefault(); startHold(); }, { passive: false });
+['mouseup','mouseleave','touchend','touchcancel'].forEach(ev => holdBtn.addEventListener(ev, resetHold));
 
-  // 3. Lock both action pair buttons (Take a Mock, Study by Topic)
-  document.querySelectorAll('.ap-btn').forEach(btn => {
-    btn.href = '#';
-    btn.addEventListener('click', e => { e.preventDefault(); showBaselineToast(); });
-    btn.classList.add('feature-locked');
-    const label = btn.querySelector('.ap-label');
-    if (label) label.innerHTML = '🔒 ' + label.textContent;
-  });
+document.getElementById('child-switcher').addEventListener('change', function () {
+  localStorage.setItem('selectedChildId', this.value);
+  window.location.reload();
+});
 
-  // 4. Lock all mode cards — only the today-card Mini Mock CTA is active
-  document.querySelectorAll('.modes-grid .mode-card').forEach(card => {
-    card.href = '#';
-    card.addEventListener('click', e => { e.preventDefault(); showBaselineToast(); });
-    card.classList.add('feature-locked');
-    const badge = card.querySelector('.mode-badge');
-    if (badge) {
-      badge.textContent = '🔒 Locked';
-    } else {
-      const b = document.createElement('span');
-      b.className = 'mode-badge';
-      b.textContent = '🔒 Locked';
-      card.appendChild(b);
-    }
-  });
-
-  // 5. Weekly schedule — replace with locked placeholder
-  const weekSection = document.querySelector('.week-section');
-  if (weekSection) {
-    weekSection.innerHTML = `
-      <div style="text-align:center;padding:28px 16px;">
-        <div style="font-size:2rem;margin-bottom:8px;">📅</div>
-        <div style="font-size:.9rem;font-weight:800;color:var(--text-dark);margin-bottom:6px;">Weekly Training Plan</div>
-        <div style="font-size:.82rem;font-weight:600;color:var(--text-mid);">Unlocks after your baseline Mini Mock is complete.</div>
-      </div>`;
-  }
+async function loadKids(parentId) {
+  const { data: ownProfile } = await sb.from('profiles').select('id, name, year_group').eq('id', parentId).maybeSingle();
+  const { data: children } = await sb.from('profiles').select('id, name, year_group').eq('parent_id', parentId).order('name', { ascending: true });
+  const linked = children || [];
+  const ids = new Set(linked.map(c => c.id));
+  state.kids = [
+    ...(ownProfile?.year_group && !ids.has(ownProfile.id) ? [ownProfile] : []),
+    ...linked,
+  ];
 }
 
 async function init() {
   const { data: authData } = await sb.auth.getSession();
   if (!authData?.session?.user) { window.location.href = 'login.html'; return; }
   const parentId = authData.session.user.id;
-
+  state.parentId = parentId;
   const selectedChildId = localStorage.getItem('selectedChildId');
   if (!selectedChildId) { window.location.href = 'parent-dashboard.html'; return; }
-
-
+  state.selectedChildId = selectedChildId;
   const accessToken = authData.session.access_token;
+  state.accessToken = accessToken;
 
-  // ── Guest session sync ──────────────────────────────────────────────────
-  // Handles users who came via signup.html (skips login.html's syncGuestSessions).
-  // Safe to call even if already synced — star_sessions will be empty.
-  let _syncedCount = 0; // count returned by sync API — used in effectiveCount below
+  let _syncedCount = 0;
   const _starSessionsLS = JSON.parse(localStorage.getItem('star_sessions') || '[]');
-  console.log('[dashboard] star_sessions in localStorage:', _starSessionsLS.length);
   if (_starSessionsLS.length > 0) {
-    console.log('[dashboard] unsynced guest sessions found — syncing now');
     try {
       const _syncRes = await fetch('/api/profile?action=sync-guest', {
         method: 'POST',
@@ -1327,7 +957,6 @@ async function init() {
       if (_syncRes.ok) {
         const _syncData = await _syncRes.json();
         _syncedCount = _syncData.synced || 0;
-        console.log('[dashboard] ✅ guest sessions synced, count:', _syncedCount);
         ['star_sessions','guest_sprints_done','star_mastery','star_toReview',
          'star_last_score','star_last_track','star_last_name','star_video_log'
         ].forEach(k => localStorage.removeItem(k));
@@ -1341,7 +970,6 @@ async function init() {
     }
   }
 
-  // Helper: check subscription via server-side endpoint (bypasses RLS)
   async function checkSubscription() {
     try {
       const r = await fetch('/api/subscription?action=check', {
@@ -1355,19 +983,14 @@ async function init() {
     }
   }
 
-  // Handle post-Stripe-checkout redirect
-  const qs       = new URLSearchParams(window.location.search);
+  const qs = new URLSearchParams(window.location.search);
   const justPaid = qs.get('checkout') === 'success';
   const sessionId = qs.get('session_id');
+  const chip = document.getElementById('status-chip');
   if (justPaid) {
-    const banner = document.getElementById('upgrade-banner');
-    const msg    = document.getElementById('upgrade-banner-msg');
-    banner.classList.add('visible');
-    msg.textContent = '💳 Payment successful! Setting up your account…';
-
+    chip.classList.add('visible');
+    chip.textContent = 'Payment successful! Setting up your account…';
     let activated = false;
-
-    // Fast path: verify session directly with Stripe (no webhook race condition)
     if (sessionId) {
       try {
         const vr = await fetch(`/api/subscription?action=verify&session_id=${encodeURIComponent(sessionId)}`, {
@@ -1381,215 +1004,86 @@ async function init() {
         console.error('[dashboard] verify-checkout failed:', e.message);
       }
     }
-
-    // Fallback: poll check-subscription (handles edge cases / webhook-first scenarios)
     if (!activated) {
       for (let i = 0; i < 8; i++) {
         await new Promise(r => setTimeout(r, 2000));
         if ((await checkSubscription()).subscribed) { activated = true; break; }
       }
     }
-
     if (activated) {
-      msg.textContent = '🎉 Welcome to STAR AI Tutor! You\'re all set.';
+      chip.textContent = 'Welcome to STAR AI Tutor! You\'re all set.';
       setTimeout(() => {
         window.history.replaceState({}, '', 'dashboard.html');
         location.reload();
       }, 2000);
       return;
-    } else {
-      msg.textContent = '⚠️ Your subscription is being activated — refresh in a moment if anything looks wrong.';
     }
+    chip.textContent = 'Your subscription is being activated — refresh in a moment if anything looks wrong.';
   }
 
-  // Subscription check + student profile (display fields — profiles table is readable via anon key)
-  const [{ subscribed, hasBilling }, { data: parentProfile }, { data: profile }] = await Promise.all([
+  const [{ subscribed, hasBilling }, { data: profile }] = await Promise.all([
     checkSubscription(),
-    sb.from('profiles').select('free_sprints_used').eq('id', selectedChildId).maybeSingle(),
-    sb.from('profiles').select('name,year_group,exam_year,sessions_per_week').eq('id', selectedChildId).maybeSingle(),
+    sb.from('profiles').select('name,year_group,exam_year,sessions_per_week,free_sprints_used').eq('id', selectedChildId).maybeSingle(),
   ]);
-
+  state.subscribed = subscribed;
+  state.hasBilling = hasBilling;
   if (subscribed) {
-    if (hasBilling) {
-      // Paying account — real Stripe portal to open
-      document.getElementById('btn-manage-sub').classList.add('visible');
-    } else {
-      // Complimentary access (comped, no Stripe customer). Show reassurance
-      // rather than a button that would 404 — a free user often clicks here
-      // specifically to confirm no card is attached.
-      document.getElementById('comp-note').classList.add('visible');
-    }
+    document.getElementById('btn-upgrade').style.display = 'none';
+    if (hasBilling) document.getElementById('btn-manage-sub').style.display = 'block';
+    else document.getElementById('comp-note').classList.add('visible');
   }
 
-  // Sessions this week (since Monday 00:00)
   const now = new Date();
   const daysFromMonday = now.getDay() === 0 ? 6 : now.getDay() - 1;
   const weekStart = new Date(now);
   weekStart.setDate(now.getDate() - daysFromMonday);
   weekStart.setHours(0, 0, 0, 0);
 
-  // All session/results data via service-role endpoint — bypasses RLS on sessions,
-  // question_results, and progress_summary (anon-key reads are blocked by default RLS).
   const _ddRes = await fetch(
     `/api/dashboard-data?childId=${encodeURIComponent(selectedChildId)}&weekStart=${encodeURIComponent(weekStart.toISOString())}`,
     { headers: { 'Authorization': `Bearer ${accessToken}` } }
   );
   const _dd = _ddRes.ok ? await _ddRes.json() : {};
-  const sessionsCount    = _dd.sessionsCount    ?? 0;
-  const weekDoneCount    = _dd.weekDoneCount    ?? 0;
-  const weekSessionTypes = _dd.weekSessions     || [];
+  const sessionsCount = _dd.sessionsCount ?? 0;
+  const weekDoneCount = _dd.weekDoneCount ?? 0;
   const baselineComplete = _dd.baselineComplete === true;
-  const _preloadedQR     = _dd.questionResults  || [];
-  console.log('[dashboard] subscribed:', subscribed, '| sessionsCount:', sessionsCount, '| weekDoneCount:', weekDoneCount, '| baselineComplete:', baselineComplete);
+  const qr = _dd.questionResults || [];
+  let recent = Array.isArray(_dd.recentSessions) ? _dd.recentSessions : [];
+  if (!recent.length) {
+    const ls = JSON.parse(localStorage.getItem('star_sessions') || '[]');
+    recent = ls.map(s => ({ completed_at: s.date, score: s.correct, total_questions: s.total, session_type: 'mini_sprint' }));
+  }
 
-  // Baseline lock: subscribed users always bypass.
-  // Primary signal: baseline_complete from service-role API (bypasses RLS).
-  // Fallback: sessionsCount < 3 covers timing gaps before the API call completes.
-  const baselineNeeded  = !subscribed && !baselineComplete && sessionsCount < 3;
-  const _baselineFlagLS = localStorage.getItem('star_needs_baseline') === '1';
-  console.log('[dashboard] baselineNeeded:', baselineNeeded, '| star_needs_baseline LS:', _baselineFlagLS);
-  if (_baselineFlagLS && !baselineNeeded) {
+  const baselineNeeded = !subscribed && !baselineComplete && sessionsCount < 3;
+  if (localStorage.getItem('star_needs_baseline') === '1' && !baselineNeeded) {
     localStorage.removeItem('star_needs_baseline');
   }
+  if (baselineNeeded) localStorage.setItem('star_needs_baseline', '1');
 
-  if (!subscribed && !baselineNeeded) {
-    const banner = document.getElementById('upgrade-banner');
-    const msg    = document.getElementById('upgrade-banner-msg');
-    msg.textContent = 'Your baseline is complete — start your 7-day free trial to unlock all sessions.';
-    banner.classList.add('visible');
-    applyTrialLock();
-  }
+  state.name = profile?.name || sessionStorage.getItem('star_name') || 'Student';
+  state.yearGroup = profile?.year_group || sessionStorage.getItem('star_year') || 'P6';
+  state.sessionsCount = Math.max(sessionsCount || 0, _syncedCount);
+  state.weekDoneCount = weekDoneCount;
+  state.recentSessions = recent;
+  state.questionResults = qr;
+  state.baselineNeeded = baselineNeeded;
+  state.trialLocked = !subscribed && !baselineNeeded;
 
-  const name            = profile?.name              || sessionStorage.getItem('star_name') || 'Student';
-  const yearGroup       = profile?.year_group        || sessionStorage.getItem('star_year') || 'P6';
-  const examYear        = profile?.exam_year         || parseInt(sessionStorage.getItem('star_examYear')) || null;
-  const sessionsPerWeek = profile?.sessions_per_week || 3;
+  document.getElementById('hello-name').textContent = 'Hi ' + state.name + '!';
+  document.getElementById('hello-sub').textContent = state.yearGroup + ' · ' + (stageNames(state.yearGroup)[detectStage(state.yearGroup, state.sessionsCount, overallAccuracy(qr)) - 1]);
 
-  const toReview  = (_dd.topicsToReview  || []).length > 0
-    ? _dd.topicsToReview
-    : JSON.parse(localStorage.getItem('star_toReview')) || [];
-  const lastScore = _dd.lastScore != null
-    ? Math.round(_dd.lastScore / (_dd.lastTotal || 10) * 100)
-    : parseInt(localStorage.getItem('star_last_score'), 10);
-  const hasData   = lastScore !== null && lastScore !== undefined && !isNaN(lastScore);
+  const streak = computeStreak(recent);
+  const stars = computeStars(recent, qr);
+  const stageInfo = buildPath();
+  renderTopics();
+  renderStars(streak, stars);
+  await loadKids(parentId);
+  renderParent(stageInfo, streak);
 
-  // Personalise
-  const miniMockDesc = document.querySelector('#mode-mini .mode-desc');
-  if (miniMockDesc) miniMockDesc.textContent = (yearGroup === 'P7' ? '15' : '10') + ' mixed questions, fast';
-  document.getElementById('nav-hi').textContent     = 'Hi, ' + name + '!';
-  document.getElementById('hero-name').innerHTML    = name + '<span style="color:var(--orange)">!</span>';
-  document.getElementById('track-label').textContent = yearGroup === 'P7' ? 'P7 Champion Track 🏆' : 'P6 Champion Track ⚡';
+  const hash = (location.hash || '#path').replace('#', '');
+  if (['path','topics','star','stars'].includes(hash)) switchTab(hash);
 
-
-  // Countdown
-  const weeks = weeksUntil(examYear);
-  if (weeks !== null && weeks > 0) {
-    document.getElementById('countdown-weeks').textContent = weeks;
-    document.getElementById('countdown-title').textContent = 'weeks to go';
-    document.getElementById('countdown-sub').textContent   =
-      weeks <= 4  ? '⚠️ Final push — give it everything!' :
-      weeks <= 12 ? '🔥 Exam season approaching!' :
-      '📅 Transfer Test';
-  } else if (weeks === 0) {
-    document.getElementById('countdown-weeks').textContent = '🎯';
-    document.getElementById('countdown-title').textContent = 'Exam week!';
-    document.getElementById('countdown-sub').textContent   = 'You\'ve got this!';
-  } else {
-    document.getElementById('countdown-weeks').textContent = '?';
-    document.getElementById('countdown-title').textContent = 'Set exam year';
-    document.getElementById('countdown-sub').textContent   = 'Complete onboarding';
-  }
-
-  // Today's rec — driven by weekly schedule position + weak topic
-  const weekDone  = weekDoneCount || 0;
-  const weakTopic = toReview.length > 0 ? (toReview[0].topic || null) : null;
-
-  if (!baselineNeeded) {
-    if ((sessionsCount || 0) === 0) {
-      document.getElementById('today-title').textContent = '🔍 Start Your Discovery Sprint';
-      document.getElementById('today-sub').textContent   = (yearGroup === 'P7' ? '15' : '10') + ' mixed questions across all topics — STAR will map your strengths and tell you exactly where to focus first.';
-      document.getElementById('today-card').href         = 'study.html?mode=mini-mock';
-    } else {
-      const rec = getTodayRec(yearGroup, weeks, sessionsPerWeek, weekDone, weakTopic);
-      document.getElementById('today-title').textContent = rec.title;
-      document.getElementById('today-sub').textContent   = rec.sub;
-      document.getElementById('today-card').href         = rec.href;
-    }
-    // Post-baseline paywall — replace today card with subscription CTA
-    if (window._trialLocked) {
-      document.getElementById('today-title').textContent = '🔓 Start Your 7-Day Free Trial';
-      document.getElementById('today-sub').textContent   = 'Your baseline is complete — subscribe to unlock all sessions. 7 days free, then £14.99/month. Cancel anytime.';
-      document.getElementById('today-card').href         = 'pricing.html';
-    }
-  }
-
-  // Score ring — always render if we have a score
-  if (hasData) {
-    const pct  = lastScore;
-    const off  = 283 - (pct / 100) * 283;
-    const fill = document.getElementById('ring-fill');
-    document.getElementById('ring-number').textContent = pct + '%';
-    document.getElementById('ring-sub').textContent    = pct >= 80 ? 'Outstanding! 🌟' : pct >= 50 ? 'Solid effort ⭐' : 'Keep going! 💪';
-    if (pct >= 80) fill.classList.add('green');
-    else if (pct < 50) fill.classList.add('amber');
-    requestAnimationFrame(() => setTimeout(() => { fill.style.strokeDashoffset = off; }, 80));
-  }
-
-  if (baselineNeeded) {
-    // Always re-set the flag so the next mini-mock triggers showBaselineReport().
-    // This recovers from the case where set-baseline previously failed (e.g. missing column)
-    // and showBaselineReport() already cleared the flag without saving baseline_complete.
-    localStorage.setItem('star_needs_baseline', '1');
-
-    // Use max of DB count, localStorage count, and sync-response count for accurate banner text.
-    // _syncedCount is non-zero only on the immediate post-signup load (set above after sync).
-    // DB sessionsCount may be 0 if the Supabase JS client is blocked by RLS on the sessions table.
-    const _lsCount = Math.max(
-      JSON.parse(localStorage.getItem('star_sessions') || '[]').length,
-      parseInt(localStorage.getItem('guest_sprints_done') || '0', 10)
-    );
-    const effectiveCount = Math.max(sessionsCount || 0, _lsCount, _syncedCount);
-    console.log('[dashboard] applying baseline lock — DB sessionsCount:', sessionsCount, '| LS count:', _lsCount, '| syncedCount:', _syncedCount, '| effectiveCount:', effectiveCount);
-    applyBaselineLock(effectiveCount, yearGroup);
-    buildSkillsMap(sessionsCount || 0, _preloadedQR);
-    // Topics locked — replace with a prompt to complete baseline
-    const grid  = document.getElementById('topic-grid');
-    const count = document.getElementById('topics-count');
-    if (count) count.textContent = '';
-    if (grid) grid.innerHTML = `<div class="no-data-state"><div class="nd-icon">📊</div><h3>Unlock your topic recommendations</h3><p>Complete your baseline sprint and STAR will show you exactly which topics to focus on first.</p></div>`;
-  } else {
-    buildWeeklySchedule(sessionsPerWeek, weekDone, yearGroup, weeks, weekSessionTypes);
-    buildSkillsMap(sessionsCount || 0, _preloadedQR, baselineComplete);
-    buildTopics(toReview, hasData, _preloadedQR);
-  }
-
-  // Unlock all session entry points now that subscription state is fully resolved
   document.body.classList.add('dash-ready');
-}
-
-function dismissBaselineReport() {
-  localStorage.setItem('star_baseline_report_seen', '1');
-  document.getElementById('baseline-report-card').style.display = 'none';
-}
-
-function showBaselineReportCard(skills) {
-  if (localStorage.getItem('star_baseline_report_seen') === '1') return;
-  const sorted  = [...skills].sort((a, b) => b.pct - a.pct);
-  const top2    = sorted.slice(0, 2);
-  const topSet  = new Set(top2.map(s => s.name));
-  const bot2    = sorted.filter(s => !topSet.has(s.name)).slice(-2).reverse();
-
-  document.getElementById('baseline-strengths').innerHTML =
-    top2.map(s => formatTopicName(s.name) + ' (' + s.pct + '%)').join('<br>') || '—';
-  document.getElementById('baseline-focus').innerHTML =
-    bot2.map(s => formatTopicName(s.name) + ' (' + s.pct + '%)').join('<br>') || '—';
-
-  const rec = bot2[0] ? formatTopicName(bot2[0].name) : null;
-  document.getElementById('baseline-recommend').textContent = rec
-    ? '💡 Recommended starting point: focus on ' + rec + ' first.'
-    : '';
-
-  document.getElementById('baseline-report-card').style.display = 'block';
 }
 
 window.addEventListener('DOMContentLoaded', init);

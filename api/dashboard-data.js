@@ -128,6 +128,28 @@ export default async function handler(req, res) {
   );
   const [prof] = profRes.ok ? await profRes.json() : [null];
 
+  // 6. Recent completed sessions — used by the kid app to derive streak, stars,
+  //    stage progress, and the weekly strip. Existing fields above are unchanged.
+  async function fetchRecentSessions(select) {
+    const recentRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/sessions?user_id=eq.${childId}&select=${select}&order=completed_at.desc&limit=200`,
+      {
+        headers: {
+          'apikey':        serviceKey,
+          'Authorization': `Bearer ${serviceKey}`,
+        },
+      }
+    );
+    if (!recentRes.ok) return null;
+    const rows = await recentRes.json();
+    return Array.isArray(rows) ? rows : [];
+  }
+  let recentSessions = await fetchRecentSessions('session_type,completed_at,score,total_questions,topic');
+  if (recentSessions === null) {
+    recentSessions = await fetchRecentSessions('session_type,completed_at,score,total_questions') || [];
+  }
+  recentSessions = recentSessions.filter(r => r && r.completed_at);
+
   return res.status(200).json({
     ok:               true,
     sessionsCount,
@@ -139,5 +161,6 @@ export default async function handler(req, res) {
     topicsToReview:   ps?.topics_to_review ?? [],
     questionResults:  Array.isArray(qrData) ? qrData : [],
     baselineComplete: prof?.baseline_complete === true,
+    recentSessions,
   });
 }

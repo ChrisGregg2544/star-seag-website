@@ -4,8 +4,15 @@
   <meta charset="UTF-8" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>STAR – Study Hall</title>
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F97316" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="STAR" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>STAR – Sprint</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -59,7 +66,7 @@
       position: sticky; top: 0; z-index: 100;
       width: 100%; background: var(--orange);
       display: flex; align-items: center; justify-content: space-between;
-      padding: 0 24px; height: 64px;
+      padding: env(safe-area-inset-top, 0px) 16px 0; height: calc(56px + env(safe-area-inset-top, 0px));
       box-shadow: 0 4px 0 var(--orange-dark);
     }
     .nav-logo { display: flex; align-items: center; gap: 10px; text-decoration: none; }
@@ -150,14 +157,14 @@
     .segment-label { font-size: .7rem; font-weight: 800; color: var(--text-light); letter-spacing: .08em; text-transform: uppercase; }
 
     /* ── ANSWER OPTIONS ── */
-    .mc-options { display: flex; flex-direction: column; gap: 10px; margin-bottom: 0; }
+    .mc-options { display: flex; flex-direction: column; gap: 12px; margin-bottom: 0; }
     .mc-btn {
       display: flex; align-items: center; gap: 14px;
-      background: #FFFFFF; border: 2px solid #E0E0E0; border-radius: 14px;
-      padding: 14px 18px; font-family: 'Nunito', sans-serif; font-size: .95rem; font-weight: 700;
+      background: #FFFFFF; border: 2px solid #E0E0E0; border-radius: 16px;
+      padding: 18px 18px; min-height: 58px; font-family: 'Nunito', sans-serif; font-size: 1.02rem; font-weight: 800;
       color: var(--text-dark); cursor: pointer; text-align: left;
       transition: all .18s ease; -webkit-tap-highlight-color: transparent;
-      box-shadow: 0 2px 0 rgba(0,0,0,0.08);
+      box-shadow: 0 3px 0 rgba(0,0,0,0.08);
     }
     .mc-btn:hover:not(:disabled) { border-color: var(--orange); background: #FFF3E0; transform: translateY(-1px); box-shadow: 0 3px 0 rgba(230,81,0,0.15); }
     .mc-letter { width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; background: #F5F5F5; border: 2px solid #E0E0E0; display: flex; align-items: center; justify-content: center; font-size: .78rem; font-weight: 800; color: var(--text-mid); transition: all .18s; }
@@ -324,8 +331,18 @@
     .tutorial-glow { animation: pulse-orange 2s infinite; border-color: var(--orange) !important; }
 
     /* ── RESPONSIVE ── */
-    @media (max-width: 600px) { .top-nav{padding:0 16px;} .card-header{padding:12px 16px;} .card-body{padding:18px 16px 0;} .card-footer{padding:14px 16px 20px;} .question-text{font-size:1.08rem;} .results-panel{padding:24px 18px 20px;} .topic-picker{padding:24px 16px;} }
-    @media (min-width: 768px) { .mc-btn{padding:16px 20px;} .btn-submit,.btn-next{padding:18px 28px;font-size:1rem;} .btn-hint{font-size:.85rem;} }
+    @media (max-width: 600px) { .top-nav{padding:env(safe-area-inset-top, 0px) 12px 0;} .card-header{padding:12px 16px;} .card-body{padding:18px 16px 0;} .card-footer{padding:14px 16px 20px;} .question-text{font-size:1.08rem;} .results-panel{padding:24px 18px 20px;} .topic-picker{padding:24px 16px;} }
+    @media (min-width: 768px) {
+      .mc-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .mc-btn{padding:18px 20px; min-height: 72px;}
+      .btn-submit,.btn-next{padding:18px 28px;font-size:1rem;}
+      .btn-hint{font-size:.85rem;}
+      .study-wrap { max-width: 860px; }
+    }
+    .star-footer { display: none; }
+    .nav-signout { display: none; }
+    .feedback-panel { margin: 18px 16px 0; }
+    .results-stars { font-size: 1.6rem; letter-spacing: 2px; margin-top: 8px; }
   </style>
   <style>
     .star-footer { width: 100%; max-width: 1000px; margin: 40px auto 0; padding: 28px 16px 0; border-top: 2px solid var(--cream-border); }
@@ -604,6 +621,7 @@
     <span class="results-emoji" id="res-emoji">⭐</span>
     <div class="results-title" id="res-title">Sprint Complete!</div>
     <div class="results-sub" id="res-sub">Here's how you did this session.</div>
+    <div class="results-stars" id="res-stars-earned"></div>
   </div>
   <div class="results-score-bar">
     <div style="text-align:center"><div class="results-score-num" id="res-fraction"></div><div class="results-score-label">Score</div></div>
@@ -622,8 +640,8 @@
     <button class="btn-complete-primary" style="margin-bottom:0;" onclick="goToSignup()">🚀 Save My Results & Unlock More</button>
   </div>
   <div class="results-actions">
-    <button class="btn-complete-primary" id="results-btn-primary" onclick="restartSession()">⚡ Try Another Mini Mock</button>
-    <button class="btn-complete-secondary" id="results-btn-secondary" onclick="goToDashboard()">Go to Dashboard →</button>
+    <button class="btn-complete-primary" id="results-btn-primary" onclick="goToDashboard()">Back to My Path</button>
+    <button class="btn-complete-secondary" id="results-btn-secondary" onclick="restartSession()">Try another sprint</button>
   </div>
 </div>
 
@@ -1138,7 +1156,10 @@ async function startStudy(topic) {
     fractions_decimals:'Fractions & Decimals', measurement:'Measurement',
     statistics:'Statistics', algebra_sequences:'Algebra & Sequences',
   };
-  document.getElementById('track-badge').textContent = '⚡ ' + (TOPIC_DISPLAY[topic] || topic);
+  const urlModeNow = new URLSearchParams(window.location.search).get('mode');
+  document.getElementById('track-badge').textContent = (urlModeNow === 'mini-mock' || topic === 'mixed')
+    ? '🏁 Checkpoint'
+    : '⚡ ' + (TOPIC_DISPLAY[topic] || topic);
   document.getElementById('score-correct').textContent = '0 correct';
   document.getElementById('score-wrong').textContent   = '0 wrong';
 
@@ -1258,10 +1279,13 @@ function showExhausted() {
   document.getElementById('res-emoji').textContent = sessionTotal === 0 ? '🔍' : pct === 100 ? '🏆' : pct >= 70 ? '🌟' : '⭐';
   document.getElementById('res-title').textContent = sessionTotal === 0
     ? 'No questions found'
-    : 'Topic Complete!';
+    : 'Sprint Complete!';
   document.getElementById('res-sub').textContent = sessionTotal === 0
     ? 'No questions available for this topic and year group yet.'
-    : `You\'ve answered all ${sessionTotal} questions in this topic! Score: ${sessionCorrect}/${sessionTotal} (${pct}%)`;
+    : `Score: ${sessionCorrect}/${sessionTotal} (${pct}%)`;
+  const starsEarned = sessionTotal === 0 ? 0 : (pct >= 100 ? 3 : pct >= 80 ? 2 : 1);
+  const starsEl = document.getElementById('res-stars-earned');
+  if (starsEl) starsEl.textContent = starsEarned ? ('⭐'.repeat(starsEarned) + '  ' + starsEarned + ' star' + (starsEarned === 1 ? '' : 's') + ' earned') : '';
 
   document.getElementById('res-fraction').textContent = `${sessionCorrect}/${sessionTotal || 0}`;
   document.getElementById('res-pct2').textContent     = pct + '%';
@@ -1302,9 +1326,13 @@ async function init() {
   // Set end-screen primary button label based on session type
   const primaryBtn = document.getElementById('results-btn-primary');
   if (primaryBtn) {
-    primaryBtn.textContent = (urlMode === 'topic' || urlTopic)
-      ? '🎯 Try Another Topic Sprint'
-      : '⚡ Try Another Mini Mock';
+    if (params.get('guest') === 'true') {
+      primaryBtn.textContent = 'Try another Mini Mock';
+      primaryBtn.onclick = restartSession;
+    } else {
+      primaryBtn.textContent = 'Back to My Path';
+      primaryBtn.onclick = goToDashboard;
+    }
   }
 
   // When launched as the baseline mock (from onboarding), ensure the flag is set
@@ -1843,8 +1871,8 @@ function _showResultsInternal() {
         secBtn0.textContent = 'Sign Up Free to Save Your Results';
         secBtn0.onclick = () => { window.location.href = 'onboarding.html'; };
       } else {
-        secBtn0.textContent = 'Go to Dashboard →';
-        secBtn0.onclick = goToDashboard;
+        secBtn0.textContent = 'Try another sprint';
+        secBtn0.onclick = restartSession;
       }
       return;
     }
@@ -1876,8 +1904,13 @@ function _showResultsInternal() {
       secBtn.textContent = 'Sign Up Free to Save Your Results';
       secBtn.onclick = () => { window.location.href = 'onboarding.html'; };
     } else {
-      secBtn.textContent = 'Go to Dashboard →';
-      secBtn.onclick = goToDashboard;
+      secBtn.textContent = 'Try another sprint';
+      secBtn.onclick = restartSession;
+    }
+    const primaryBtnDone = document.getElementById('results-btn-primary');
+    if (primaryBtnDone && !window._starAccess?.isGuest) {
+      primaryBtnDone.textContent = 'Back to My Path';
+      primaryBtnDone.onclick = goToDashboard;
     }
 
     saveSessionToSupabase(wrongQuestions);
@@ -1906,8 +1939,8 @@ function _showResultsInternal() {
     secBtn.textContent = 'Sign Up Free to Save Your Results';
     secBtn.onclick = () => { window.location.href = 'onboarding.html'; };
   } else {
-    secBtn.textContent = 'Go to Dashboard →';
-    secBtn.onclick = goToDashboard;
+    secBtn.textContent = 'Try another sprint';
+    secBtn.onclick = restartSession;
   }
 
   const pct  = Math.round(score.correct / QUESTIONS.length * 100);
@@ -2248,7 +2281,7 @@ function showBaselineReport() {
   // Swap action buttons — primary CTA is now Go to Dashboard
   const primaryBtn = document.getElementById('results-btn-primary');
   const secBtn     = document.getElementById('results-btn-secondary');
-  if (primaryBtn) { primaryBtn.textContent = '🎯 Go to My Dashboard →'; primaryBtn.onclick = goToDashboard; }
+  if (primaryBtn) { primaryBtn.textContent = 'Back to My Path'; primaryBtn.onclick = goToDashboard; }
   if (secBtn)     { secBtn.style.display = 'none'; }
 
   // Compute per-topic accuracy from the current sprint's in-memory data

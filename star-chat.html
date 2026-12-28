@@ -261,6 +261,9 @@
       box-shadow:0 4px 0 #D4845A;
       cursor:default;
     }
+    body.embed-mode .top-nav { display:none; }
+    body.embed-mode .chat-page { padding-top:8px; }
+    body.embed-mode .chat-footer { display:none; }
 
     /* ── Footer ──────────────────────────────────────────────────────────────── */
     .chat-footer {
@@ -363,6 +366,11 @@
 </script>
 </head>
 <body>
+<script>
+  if (new URLSearchParams(location.search).get('embed') === '1') {
+    document.body.classList.add('embed-mode');
+  }
+</script>
 
 <nav class="top-nav">
   <a href="#" class="nav-logo" onclick="goBack();return false;">
