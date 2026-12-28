@@ -1472,7 +1472,7 @@ function loadQuestion(idx) {
   const frInput = document.getElementById('fr-input');
 
   if (q.options && q.options.length) {
-    mcWrap.style.display = 'flex'; frWrap.style.display = 'none';
+    mcWrap.style.removeProperty('display'); frWrap.style.display = 'none';
     buildMC(q.options);
     document.getElementById('btn-submit').disabled = true;
   } else {
