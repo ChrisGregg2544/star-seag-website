@@ -3,16 +3,25 @@
    Called every Sunday 18:00 UTC by Vercel Cron (vercel.json).
    Sends a weekly progress email to every parent whose child
    completed at least one session in the past 7 days.
+   Quiet weeks (0 sessions) get up to 2 warm nudge emails.
 
    Required env vars:
      SUPABASE_SERVICE_ROLE_KEY
      RESEND_API_KEY
      CRON_SECRET
 ══════════════════════════════════════════════════════ */
+import {
+  computeStage,
+  computeStreak,
+  sprintsUntilCheckpoint,
+  stageNames,
+} from '../lib/progress.js';
+
 export const config = { maxDuration: 60 };
 
 const SUPABASE_URL = 'https://iutcgogmxhaqgaxkznxu.supabase.co';
-const DASHBOARD_URL = 'https://star-seag-website.vercel.app/parent-dashboard.html';
+const DASHBOARD_URL = 'https://www.staraitutor.co.uk/parent-dashboard.html';
+const SPRINT_URL = 'https://www.staraitutor.co.uk/dashboard.html';
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'chrisgregg2544@gmail.com';
 
 const PARENT_TIPS = [
@@ -41,10 +50,31 @@ async function sbGet(path, serviceKey) {
     headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
   });
   if (!r.ok) {
-    console.error(`[weekly-email] sbGet failed: ${path} → ${r.status}`);
-    return [];
+    const text = await r.text();
+    console.error(`[weekly-email] sbGet failed: ${path} → ${r.status} ${text.slice(0, 160)}`);
+    return { ok: false, rows: [], error: text };
   }
-  return r.json();
+  const rows = await r.json();
+  return { ok: true, rows: Array.isArray(rows) ? rows : [], error: null };
+}
+
+async function sbPatch(path, body, serviceKey) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    method: 'PATCH',
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal',
+    },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    const text = await r.text();
+    console.warn(`[weekly-email] PATCH ${path} failed: ${r.status} ${text.slice(0, 160)}`);
+    return false;
+  }
+  return true;
 }
 
 const FRIENDLY_TOPIC = {
@@ -52,6 +82,7 @@ const FRIENDLY_TOPIC = {
   grammar:                 'Grammar',
   spelling:                'Spelling',
   vocabulary:              'Vocabulary',
+  comprehension:           'Comprehension',
   comprehension_mc:        'Comprehension',
   comprehension_written:   'Comprehension (Written)',
   arithmetic:              'Arithmetic',
@@ -63,23 +94,64 @@ const FRIENDLY_TOPIC = {
 };
 
 function friendlyTopic(t) {
-  return FRIENDLY_TOPIC[t] || t.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  if (!t) return '';
+  return FRIENDLY_TOPIC[t] || String(t).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
 
-function buildChildStats(childId, sessions, questionResults) {
+function avgPct(sessions) {
+  if (!sessions.length) return null;
+  const sum = sessions.reduce((acc, s) => {
+    const total = Number(s.total_questions) || 0;
+    const score = Number(s.score) || 0;
+    return acc + (total > 0 ? (score / total) * 100 : 0);
+  }, 0);
+  return Math.round(sum / sessions.length);
+}
+
+export function weekTrendLabel(thisAvg, lastAvg, hadPriorSessions) {
+  if (thisAvg == null || !Number.isFinite(thisAvg)) return 'Steady';
+  if (!hadPriorSessions || lastAvg == null || !Number.isFinite(lastAvg)) return 'First week';
+  const diff = Math.round(thisAvg - lastAvg);
+  if (diff === 0) return 'Steady';
+  return `${diff > 0 ? '+' : ''}${diff}% vs last week`;
+}
+
+export function praiseSentence(childName, stats) {
+  const name = childName || 'your child';
+  if (stats.strong && stats.strong.length) {
+    return `This week, praise ${name} for ${stats.strong[0]} — that steady work is showing.`;
+  }
+  if ((stats.streak || 0) >= 3) {
+    return `This week, praise ${name} for a ${stats.streak}-day practice streak. Turning up is the win.`;
+  }
+  if (stats.trend && /^\+\d+%/.test(stats.trend)) {
+    return `This week, praise ${name} for lifting their average score. That jump is worth a smile at the table.`;
+  }
+  const n = stats.sessionCount || 0;
+  return `This week, praise ${name} for finishing ${n} session${n === 1 ? '' : 's'}. Showing up is what builds exam confidence.`;
+}
+
+export function stageCheckpointLine(child) {
+  const stage = Number(child.stage) || 1;
+  const names = stageNames(child.year_group);
+  const stageName = names[stage - 1] || names[0];
+  const base = `Stage ${stage} of 4 · ${stageName}`;
+  if (child.leveledUp) return `${base} · Levelled up this week!`;
+  const remain = Number(child.sprintsRemaining);
+  if (!Number.isFinite(remain) || remain <= 0) return `${base} · Stage Checkpoint is next`;
+  return `${base} · ${remain} Sprint${remain === 1 ? '' : 's'} until the next Stage Checkpoint`;
+}
+
+export function buildChildStats(childId, sessions, questionResults, extras = {}) {
   const childSessions = sessions.filter(s => s.user_id === childId);
   if (childSessions.length === 0) return null;
 
   const sessionIds = new Set(childSessions.map(s => s.id));
   const childQR    = questionResults.filter(qr => sessionIds.has(qr.session_id));
 
-  const avgPct = Math.round(
-    childSessions.reduce((sum, s) => {
-      return sum + (s.total_questions > 0 ? (s.score / s.total_questions) * 100 : 0);
-    }, 0) / childSessions.length
-  );
+  const thisAvg = avgPct(childSessions);
+  const avg = thisAvg == null ? 0 : thisAvg;
 
-  // Group by topic
   const topicMap = {};
   for (const qr of childQR) {
     const t = (qr.topic || 'other').toLowerCase();
@@ -91,24 +163,65 @@ function buildChildStats(childId, sessions, questionResults) {
   const weak   = [];
   const strong = [];
   for (const [topic, { correct, total }] of Object.entries(topicMap)) {
-    if (total < 3) continue; // too few to be meaningful
+    if (total < 3) continue;
     const pct = (correct / total) * 100;
     if (pct < 70)  weak.push(friendlyTopic(topic));
     if (pct >= 85) strong.push(friendlyTopic(topic));
   }
 
-  return { sessionCount: childSessions.length, avgPct, weak, strong };
+  const prior = extras.priorSessions || [];
+  const lastAvg = avgPct(prior);
+  const trend = weekTrendLabel(avg, lastAvg, prior.length > 0);
+  const streak = extras.streak != null ? extras.streak : computeStreak(extras.allRecentSessions || childSessions);
+  const yearGroup = extras.yearGroup || 'P6';
+  const sessionsCount = extras.sessionsCount || childSessions.length;
+  const stage = extras.stage || computeStage({
+    yearGroup,
+    sessions: extras.allRecentSessions || childSessions,
+    questionResults: childQR,
+    previousStage: extras.previousStage,
+  });
+  const priorStage = extras.priorStage || 1;
+  const stats = {
+    sessionCount: childSessions.length,
+    avgPct: avg,
+    weak,
+    strong,
+    trend,
+    streak: Number(streak) || 0,
+    stage,
+    yearGroup,
+    leveledUp: stage > priorStage,
+    sprintsRemaining: sprintsUntilCheckpoint(stage, sessionsCount),
+    recommendedTopic: extras.recommendedTopic || (weak[0] || ''),
+  };
+  stats.praise = praiseSentence(extras.childName, stats);
+  stats.stageLine = stageCheckpointLine({ ...stats, year_group: yearGroup });
+  return stats;
 }
 
-function buildEmailHtml(parentName, children, tip) {
+function escapeHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+export function buildEmailHtml(parentName, children, tip) {
   const childSections = children.map(child => {
-    const { sessionCount, avgPct, weak, strong } = child.stats;
-    const scoreEmoji = avgPct >= 80 ? '🌟' : avgPct >= 60 ? '⭐' : '💪';
+    const stats = child.stats || {};
+    const sessionCount = Number(stats.sessionCount) || 0;
+    const avgPctSafe = Number.isFinite(Number(stats.avgPct)) ? Number(stats.avgPct) : 0;
+    const weak = Array.isArray(stats.weak) ? stats.weak : [];
+    const strong = Array.isArray(stats.strong) ? stats.strong : [];
+    const scoreEmoji = avgPctSafe >= 80 ? '🌟' : avgPctSafe >= 60 ? '⭐' : '💪';
+    const trend = stats.trend || 'Steady';
+    const streak = Number(stats.streak) || 0;
+    const stageLine = stats.stageLine || stageCheckpointLine({ stage: stats.stage, year_group: child.year_group, sprintsRemaining: stats.sprintsRemaining, leveledUp: stats.leveledUp });
+    const praise = stats.praise || praiseSentence(child.name, stats);
 
     const weakBadges = weak.length > 0
       ? weak.map(t =>
           `<span style="display:inline-block;background:#FFF3E0;color:#E65100;border:1px solid #FFB74D;` +
-          `border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700;margin:2px 3px 2px 0;">${t}</span>`
+          `border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700;margin:2px 3px 2px 0;">${escapeHtml(t)}</span>`
         ).join('')
       : `<span style="color:#6B7280;font-size:13px;">Nothing flagged this week 🎉</span>`;
 
@@ -117,7 +230,7 @@ function buildEmailHtml(parentName, children, tip) {
            <div style="font-size:11px;font-weight:800;color:#6B7280;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;">💪 Strong areas</div>
            <div>${strong.map(t =>
              `<span style="display:inline-block;background:#F0FDF4;color:#166534;border:1px solid #86EFAC;` +
-             `border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700;margin:2px 3px 2px 0;">${t}</span>`
+             `border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700;margin:2px 3px 2px 0;">${escapeHtml(t)}</span>`
            ).join('')}</div>
          </div>`
       : '';
@@ -126,27 +239,38 @@ function buildEmailHtml(parentName, children, tip) {
       <table width="100%" cellpadding="0" cellspacing="0"
         style="background:#FFFFFF;border:2px solid #FFE0B2;border-radius:12px;margin-bottom:20px;">
         <tr><td style="padding:16px 20px 18px;">
-          <div style="font-size:15px;font-weight:800;color:#1F2937;margin-bottom:12px;">
-            ${child.name}
+          <div style="font-size:15px;font-weight:800;color:#1F2937;margin-bottom:8px;">
+            ${escapeHtml(child.name)}
             <span style="font-size:12px;font-weight:600;color:#9CA3AF;background:#F3F4F6;
-              padding:2px 8px;border-radius:99px;margin-left:6px;">${child.year_group}</span>
+              padding:2px 8px;border-radius:99px;margin-left:6px;">${escapeHtml(child.year_group || '')}</span>
           </div>
+          <div style="font-size:13px;font-weight:700;color:#9A3412;margin-bottom:12px;">${escapeHtml(stageLine)}</div>
 
           <table width="100%" cellpadding="0" cellspacing="0"
             style="background:#FFF8F0;border-radius:10px;margin-bottom:14px;">
             <tr>
-              <td align="center" style="padding:14px 0;border-right:1px solid #FFE0B2;width:50%;">
+              <td align="center" style="padding:14px 0;border-right:1px solid #FFE0B2;width:33%;">
                 <div style="font-size:24px;font-weight:900;color:#FF6D00;">${sessionCount}</div>
                 <div style="font-size:11px;font-weight:600;color:#9CA3AF;text-transform:uppercase;
                   letter-spacing:.05em;margin-top:2px;">Session${sessionCount !== 1 ? 's' : ''}</div>
               </td>
-              <td align="center" style="padding:14px 0;width:50%;">
-                <div style="font-size:24px;font-weight:900;color:#FF6D00;">${scoreEmoji} ${avgPct}%</div>
+              <td align="center" style="padding:14px 0;border-right:1px solid #FFE0B2;width:34%;">
+                <div style="font-size:24px;font-weight:900;color:#FF6D00;">${scoreEmoji} ${avgPctSafe}%</div>
                 <div style="font-size:11px;font-weight:600;color:#9CA3AF;text-transform:uppercase;
                   letter-spacing:.05em;margin-top:2px;">Avg Score</div>
               </td>
+              <td align="center" style="padding:14px 0;width:33%;">
+                <div style="font-size:16px;font-weight:900;color:#FF6D00;">${escapeHtml(trend)}</div>
+                <div style="font-size:11px;font-weight:600;color:#9CA3AF;text-transform:uppercase;
+                  letter-spacing:.05em;margin-top:2px;">🔥 ${streak}-day streak</div>
+              </td>
             </tr>
           </table>
+
+          <div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:10px;padding:12px 14px;margin-bottom:14px;">
+            <div style="font-size:11px;font-weight:800;color:#9A3412;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;">💛 What to praise</div>
+            <p style="margin:0;font-size:14px;color:#374151;line-height:1.6;">${escapeHtml(praise)}</p>
+          </div>
 
           <div>
             <div style="font-size:11px;font-weight:800;color:#6B7280;text-transform:uppercase;
@@ -159,7 +283,7 @@ function buildEmailHtml(parentName, children, tip) {
   }).join('');
 
   const greeting = children.length === 1
-    ? `how <strong>${children[0].name}</strong> got on this week`
+    ? `how <strong>${escapeHtml(children[0].name)}</strong> got on this week`
     : `how your children got on this week`;
 
   return `<!DOCTYPE html>
@@ -176,7 +300,6 @@ function buildEmailHtml(parentName, children, tip) {
     <tr><td align="center">
       <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
 
-        <!-- Header -->
         <tr><td style="background:linear-gradient(135deg,#FF6D00 0%,#FF8F00 100%);
           border-radius:14px 14px 0 0;padding:24px 28px 22px;">
           <div style="font-size:24px;font-weight:900;color:#FFFFFF;letter-spacing:-.4px;">
@@ -187,11 +310,10 @@ function buildEmailHtml(parentName, children, tip) {
           </div>
         </td></tr>
 
-        <!-- Intro -->
         <tr><td style="background:#FFFFFF;padding:24px 28px 4px;
           border-left:1px solid #E5E7EB;border-right:1px solid #E5E7EB;">
           <p style="margin:0;font-size:15px;color:#374151;line-height:1.65;">
-            Hi ${parentName},
+            Hi ${escapeHtml(parentName)},
           </p>
           <p style="margin:12px 0 20px;font-size:15px;color:#374151;line-height:1.65;">
             Here's ${greeting}.
@@ -199,17 +321,15 @@ function buildEmailHtml(parentName, children, tip) {
           ${childSections}
         </td></tr>
 
-        <!-- Tip -->
         <tr><td style="background:#FFFBF5;padding:18px 28px;
           border:1px solid #E5E7EB;border-top:2px solid #FFE0B2;">
           <div style="font-size:11px;font-weight:800;color:#9CA3AF;text-transform:uppercase;
             letter-spacing:.06em;margin-bottom:8px;">💡 Tip for this week</div>
           <p style="margin:0;font-size:14px;color:#374151;line-height:1.7;font-style:italic;">
-            "${tip}"
+            "${escapeHtml(tip)}"
           </p>
         </td></tr>
 
-        <!-- CTA -->
         <tr><td align="center" style="background:#FFFFFF;padding:24px 28px;
           border:1px solid #E5E7EB;border-top:none;">
           <a href="${DASHBOARD_URL}"
@@ -218,14 +338,17 @@ function buildEmailHtml(parentName, children, tip) {
               letter-spacing:.03em;box-shadow:0 4px 0 #C45000;">
             Go to Dashboard &rarr;
           </a>
+          <p style="margin:16px 0 0;font-size:13px;color:#6B7280;line-height:1.6;">
+            Or start a quick Sprint:
+            <a href="${SPRINT_URL}" style="color:#FF6D00;font-weight:800;text-decoration:underline;">www.staraitutor.co.uk/dashboard.html</a>
+          </p>
         </td></tr>
 
-        <!-- Footer -->
         <tr><td style="background:#F9FAFB;border-radius:0 0 14px 14px;padding:16px 28px;
           border:1px solid #E5E7EB;border-top:none;">
           <p style="margin:0;font-size:12px;color:#9CA3AF;line-height:1.7;text-align:center;">
             STAR AI Tutor &middot;
-            <a href="https://staraitutor.co.uk"
+            <a href="https://www.staraitutor.co.uk"
               style="color:#9CA3AF;text-decoration:underline;">staraitutor.co.uk</a><br>
             You're receiving this as a STAR subscriber.
             Log in to your dashboard to manage your preferences.
@@ -239,14 +362,64 @@ function buildEmailHtml(parentName, children, tip) {
 </html>`;
 }
 
-function escapeHtml(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export function buildQuietWeekHtml(parentName, children) {
+  const lines = (children || []).map(child => {
+    const topic = child.recommendedTopic ? friendlyTopic(child.recommendedTopic) : 'a favourite topic';
+    return `<p style="margin:0 0 10px;font-size:15px;color:#374151;line-height:1.65;">
+      ${escapeHtml(child.name || 'Your child')} could try one 5-minute Sprint on <strong>${escapeHtml(topic)}</strong> to get momentum back.
+    </p>`;
+  }).join('') || `<p style="margin:0 0 10px;font-size:15px;color:#374151;line-height:1.65;">One quick 5-minute Sprint is enough to get momentum back.</p>`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>A gentle STAR nudge</title>
+</head>
+<body style="margin:0;padding:0;background:#F3F4F6;
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#F3F4F6;padding:32px 16px;">
+    <tr><td align="center">
+      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
+        <tr><td style="background:linear-gradient(135deg,#FF6D00 0%,#FF8F00 100%);
+          border-radius:14px 14px 0 0;padding:24px 28px 22px;">
+          <div style="font-size:24px;font-weight:900;color:#FFFFFF;letter-spacing:-.4px;">⭐ STAR AI Tutor</div>
+          <div style="font-size:14px;color:rgba(255,255,255,.85);margin-top:4px;font-weight:600;">A gentle nudge</div>
+        </td></tr>
+        <tr><td style="background:#FFFFFF;padding:24px 28px;border-left:1px solid #E5E7EB;border-right:1px solid #E5E7EB;">
+          <p style="margin:0 0 12px;font-size:15px;color:#374151;line-height:1.65;">Hi ${escapeHtml(parentName)},</p>
+          <p style="margin:0 0 12px;font-size:15px;color:#374151;line-height:1.65;">
+            No sessions landed this week, and that is completely okay. Rest weeks happen.
+            If it helps, one short Sprint is enough to pick the habit back up — no catch-up marathon needed.
+          </p>
+          ${lines}
+        </td></tr>
+        <tr><td align="center" style="background:#FFFFFF;padding:8px 28px 24px;border:1px solid #E5E7EB;border-top:none;">
+          <a href="${SPRINT_URL}"
+            style="display:inline-block;background:#FF6D00;color:#FFFFFF;text-decoration:none;
+              font-weight:800;font-size:14px;padding:14px 36px;border-radius:12px;
+              letter-spacing:.03em;box-shadow:0 4px 0 #C45000;">
+            Start a quick Sprint &rarr;
+          </a>
+          <p style="margin:16px 0 0;font-size:13px;color:#6B7280;line-height:1.6;">
+            Parent dashboard:
+            <a href="${DASHBOARD_URL}" style="color:#FF6D00;font-weight:800;text-decoration:underline;">www.staraitutor.co.uk/parent-dashboard.html</a>
+          </p>
+        </td></tr>
+        <tr><td style="background:#F9FAFB;border-radius:0 0 14px 14px;padding:16px 28px;border:1px solid #E5E7EB;border-top:none;">
+          <p style="margin:0;font-size:12px;color:#9CA3AF;line-height:1.7;text-align:center;">
+            STAR AI Tutor · <a href="https://www.staraitutor.co.uk" style="color:#9CA3AF;text-decoration:underline;">staraitutor.co.uk</a><br>
+            You're receiving this as a STAR subscriber.
+          </p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
 }
 
-// Admin error digest: groups[] = { page, message, count, users }, already sorted.
-// `count` = total occurrences; `users` = distinct signed-in accounts affected
-// (so "1 user retrying 5×" reads count=5/users=1, vs "5 users" reads 5/5).
 function buildErrorSummaryHtml(groups, total) {
   const rows = groups.map(g => `
     <tr>
@@ -279,8 +452,24 @@ function buildErrorSummaryHtml(groups, total) {
     </table></body></html>`;
 }
 
+async function sendResend(resendKey, to, subject, html) {
+  const emailRes = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization:  `Bearer ${resendKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: 'STAR AI Tutor <no-reply@staraitutor.co.uk>',
+      to:   [to],
+      subject,
+      html,
+    }),
+  });
+  return emailRes;
+}
+
 export default async function handler(req, res) {
-  // Auth — only Vercel Cron or a manual call with the correct secret
   const auth = req.headers.authorization || '';
   if (auth !== `Bearer ${process.env.CRON_SECRET}`) {
     return res.status(401).json({ error: 'Unauthorised' });
@@ -291,9 +480,6 @@ export default async function handler(req, res) {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) return res.status(500).json({ error: 'SUPABASE_SERVICE_ROLE_KEY not configured' });
 
-  // Supabase keep-alive — a trivial query so the free-tier project registers
-  // weekly activity and isn't paused for inactivity. Temporary until Supabase
-  // is upgraded to Pro before launch; failure here must never block the emails.
   try {
     await sbGet('questions?select=id&limit=1', serviceKey);
     console.log('[weekly-emails] Supabase keep-alive ping ok');
@@ -304,14 +490,22 @@ export default async function handler(req, res) {
   const resendKey = process.env.RESEND_API_KEY;
   if (!dry && !resendKey) return res.status(500).json({ error: 'RESEND_API_KEY not configured' });
 
-  const weekStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const now = Date.now();
+  const weekStart = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const priorWeekStart = new Date(now - 14 * 24 * 60 * 60 * 1000).toISOString();
   const tip = PARENT_TIPS[getISOWeek(new Date()) % PARENT_TIPS.length];
 
-  // ── 1. Active / trialing subscriptions ───────────────────────────────────
-  const subs = await sbGet(
-    'parent_subscriptions?subscription_status=in.(active,trialing)&select=parent_id',
+  let subsRes = await sbGet(
+    'parent_subscriptions?subscription_status=in.(active,trialing)&select=parent_id,quiet_weeks_nudged,last_weekly_email_at',
     serviceKey
   );
+  if (!subsRes.ok) {
+    subsRes = await sbGet(
+      'parent_subscriptions?subscription_status=in.(active,trialing)&select=parent_id',
+      serviceKey
+    );
+  }
+  const subs = subsRes.rows;
   if (subs.length === 0) {
     console.log('[weekly-email] No active subscribers — nothing to send');
     return res.status(200).json({ ok: true, sent: 0, skipped: 0 });
@@ -319,11 +513,12 @@ export default async function handler(req, res) {
 
   const parentIds = subs.map(s => s.parent_id).join(',');
 
-  // ── 2. Parent profiles + children (parallel) ─────────────────────────────
-  const [parents, allChildren] = await Promise.all([
+  const [parentsRes, childrenRes] = await Promise.all([
     sbGet(`profiles?id=in.(${parentIds})&select=id,name,parent_name,parent_email`, serviceKey),
     sbGet(`profiles?parent_id=in.(${parentIds})&select=id,name,year_group,parent_id`, serviceKey),
   ]);
+  const parents = parentsRes.rows;
+  const allChildren = childrenRes.rows;
 
   const childIds = allChildren.map(c => c.id);
   if (childIds.length === 0) {
@@ -331,24 +526,46 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, sent: 0, skipped: subs.length });
   }
 
-  // ── 3. This week's sessions ───────────────────────────────────────────────
-  const weeklySessions = await sbGet(
-    `sessions?user_id=in.(${childIds.join(',')})&completed_at=gte.${weekStart}` +
-    `&select=id,user_id,score,total_questions`,
-    serviceKey
-  );
+  const childIdList = childIds.join(',');
+  const [weeklyRes, priorRes, progressRes] = await Promise.all([
+    sbGet(
+      `sessions?user_id=in.(${childIdList})&completed_at=gte.${weekStart}` +
+      `&select=id,user_id,score,total_questions,session_type,completed_at`,
+      serviceKey
+    ),
+    sbGet(
+      `sessions?user_id=in.(${childIdList})&completed_at=gte.${priorWeekStart}&completed_at=lt.${weekStart}` +
+      `&select=id,user_id,score,total_questions,session_type,completed_at`,
+      serviceKey
+    ),
+    sbGet(
+      `progress_summary?user_id=in.(${childIdList})&select=user_id,stars,current_streak,longest_streak,current_stage,badges,sessions_completed,strongest_topic,weakest_topic,topics_to_review,last_session_at`,
+      serviceKey
+    ),
+  ]);
 
-  // ── 4. Question results for those sessions ────────────────────────────────
+  const weeklySessions = weeklyRes.rows;
+  const priorSessions = priorRes.rows;
+  let progressRows = progressRes.rows;
+  if (!progressRes.ok) {
+    const fallback = await sbGet(
+      `progress_summary?user_id=in.(${childIdList})&select=user_id,current_streak,sessions_completed,strongest_topic,weakest_topic,topics_to_review,last_session_at`,
+      serviceKey
+    );
+    progressRows = fallback.rows;
+  }
+  const progressByChild = Object.fromEntries(progressRows.map(p => [p.user_id, p]));
+
   let questionResults = [];
   if (weeklySessions.length > 0) {
     const sessionIds = weeklySessions.map(s => s.id).join(',');
-    questionResults = await sbGet(
+    const qrRes = await sbGet(
       `question_results?session_id=in.(${sessionIds})&select=session_id,user_id,topic,correct`,
       serviceKey
     );
+    questionResults = qrRes.rows;
   }
 
-  // ── 5. Build and send one email per parent ────────────────────────────────
   const parentMap       = Object.fromEntries(parents.map(p => [p.id, p]));
   const childrenByParent = {};
   for (const child of allChildren) {
@@ -367,20 +584,102 @@ export default async function handler(req, res) {
       continue;
     }
 
-    const children       = childrenByParent[sub.parent_id] || [];
+    const children = childrenByParent[sub.parent_id] || [];
     const activeChildren = children
-      .map(child => ({ ...child, stats: buildChildStats(child.id, weeklySessions, questionResults) }))
+      .map(child => {
+        const ps = progressByChild[child.id] || {};
+        const childWeek = weeklySessions.filter(s => s.user_id === child.id);
+        const childPrior = priorSessions.filter(s => s.user_id === child.id);
+        const sessionsCount = Number(ps.sessions_completed) || (childWeek.length + childPrior.length);
+        const stage = Number(ps.current_stage) || computeStage({
+          yearGroup: child.year_group,
+          sessions: childWeek.concat(childPrior),
+          previousStage: 1,
+        });
+        const priorStage = computeStage({
+          yearGroup: child.year_group,
+          sessions: childPrior,
+          previousStage: 1,
+        });
+        const recommended = ps.weakest_topic
+          || (Array.isArray(ps.topics_to_review) && ps.topics_to_review[0]?.topic)
+          || (Array.isArray(ps.topics_to_review) && typeof ps.topics_to_review[0] === 'string' ? ps.topics_to_review[0] : null);
+        return {
+          ...child,
+          recommendedTopic: recommended,
+          stats: buildChildStats(child.id, weeklySessions, questionResults, {
+            priorSessions: childPrior,
+            yearGroup: child.year_group,
+            childName: child.name,
+            sessionsCount,
+            stage,
+            priorStage: Math.min(stage, priorStage || 1),
+            previousStage: ps.current_stage,
+            streak: ps.current_streak,
+            recommendedTopic: recommended,
+            allRecentSessions: childWeek.concat(childPrior),
+          }),
+        };
+      })
       .filter(child => child.stats !== null);
 
+    const greeting  = (parent.parent_name || parent.name || 'there').split(' ')[0];
+    const dateLabel = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+
     if (activeChildren.length === 0) {
-      console.log(`[weekly-email] Skipping ${parent.parent_email} — no sessions this week`);
-      skipped++;
+      const nudged = Number(sub.quiet_weeks_nudged) || 0;
+      if (nudged >= 2) {
+        console.log(`[weekly-email] Skipping ${parent.parent_email} — quiet-week nudges already sent twice`);
+        skipped++;
+        continue;
+      }
+      const quietChildren = children.map(child => {
+        const ps = progressByChild[child.id] || {};
+        const recommended = ps.weakest_topic
+          || (Array.isArray(ps.topics_to_review) && (ps.topics_to_review[0]?.topic || ps.topics_to_review[0]))
+          || 'mixed';
+        return { name: child.name, year_group: child.year_group, recommendedTopic: recommended };
+      });
+      const html = buildQuietWeekHtml(greeting, quietChildren);
+      const subject = `A gentle STAR nudge — ${dateLabel}`;
+
+      if (dry) {
+        console.log(`[weekly-email] DRY — would send quiet-week nudge to ${parent.parent_email}`);
+        dryResults.push({
+          to: parent.parent_email,
+          subject,
+          type: 'quiet_week',
+          quiet_weeks_nudged: nudged,
+          children: quietChildren,
+          html,
+        });
+        sent++;
+        continue;
+      }
+
+      try {
+        const emailRes = await sendResend(resendKey, parent.parent_email, subject, html);
+        if (emailRes.ok) {
+          sent++;
+          await sbPatch(
+            `parent_subscriptions?parent_id=eq.${sub.parent_id}`,
+            { quiet_weeks_nudged: nudged + 1, last_weekly_email_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+            serviceKey
+          );
+          console.log(`[weekly-email] ✅ Quiet-week nudge sent to ${parent.parent_email}`);
+        } else {
+          const errText = await emailRes.text();
+          console.error(`[weekly-email] ❌ Resend error for ${parent.parent_email}:`, errText.slice(0, 200));
+          skipped++;
+        }
+      } catch (e) {
+        console.error(`[weekly-email] ❌ Exception for ${parent.parent_email}:`, e.message);
+        skipped++;
+      }
       continue;
     }
 
-    const greeting  = (parent.parent_name || parent.name || 'there').split(' ')[0];
     const html      = buildEmailHtml(greeting, activeChildren, tip);
-    const dateLabel = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
     const subject   = `Your weekly STAR progress report — ${dateLabel}`;
 
     if (dry) {
@@ -388,6 +687,7 @@ export default async function handler(req, res) {
       dryResults.push({
         to:       parent.parent_email,
         subject,
+        type:     'weekly_report',
         children: activeChildren.map(c => ({ name: c.name, year_group: c.year_group, stats: c.stats })),
         html,
       });
@@ -396,22 +696,14 @@ export default async function handler(req, res) {
     }
 
     try {
-      const emailRes = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization:  `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: 'STAR AI Tutor <no-reply@staraitutor.co.uk>',
-          to:   [parent.parent_email],
-          subject,
-          html,
-        }),
-      });
-
+      const emailRes = await sendResend(resendKey, parent.parent_email, subject, html);
       if (emailRes.ok) {
         sent++;
+        await sbPatch(
+          `parent_subscriptions?parent_id=eq.${sub.parent_id}`,
+          { quiet_weeks_nudged: 0, last_weekly_email_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+          serviceKey
+        );
         console.log(
           `[weekly-email] ✅ Sent to ${parent.parent_email}` +
           ` (${activeChildren.length} child${activeChildren.length !== 1 ? 'ren' : ''})`
@@ -429,15 +721,13 @@ export default async function handler(req, res) {
 
   console.log(`[weekly-email] Complete — sent:${sent} skipped:${skipped}${dry ? ' (DRY RUN)' : ''}`);
 
-  // ── 6. Admin error digest — client_errors from the past 7 days ────────────
-  // Grouped by page + message so repeated occurrences collapse to one line with
-  // a count. Only emailed if there were any. Never blocks the parent emails.
   let errorDigest = { total: 0, groups: [], emailed: false };
   try {
-    const errRows = await sbGet(
+    const errRes = await sbGet(
       `client_errors?created_at=gte.${weekStart}&select=page,message,created_at,user_id&order=created_at.desc&limit=2000`,
       serviceKey
     );
+    const errRows = errRes.rows;
     if (Array.isArray(errRows) && errRows.length > 0) {
       const map = {};
       for (const e of errRows) {

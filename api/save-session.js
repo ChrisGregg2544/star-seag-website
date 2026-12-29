@@ -7,7 +7,9 @@
    Body: { childId, session, questionResults, missedTopics, freeSprintsUsed }
    Returns: { ok: true, sessionId } or { ok: false, error: string }
 ══════════════════════════════════════════════════════ */
-export const config = { maxDuration: 15 };
+import { recomputeAndPersistProgress, resetQuietWeeks, fetchChildYearGroup } from '../lib/progress.js';
+
+export const config = { maxDuration: 20 };
 
 const SUPABASE_URL = 'https://iutcgogmxhaqgaxkznxu.supabase.co';
 
@@ -253,13 +255,24 @@ async function handleSubmitResults(req, res, serviceKey) {
     if (!patchRes.ok) console.error('[submit-results] session PATCH error:', (await patchRes.text()).slice(0, 200));
   }
 
-  // 4. UPSERT progress_summary
-  const psRes = await sbFetch('progress_summary', 'POST', {
-    user_id: child_id, last_score: score, last_total: 56,
-    topics_to_review: topicsToReview,
-    last_session_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-  }, serviceKey, { 'Prefer': 'resolution=merge-duplicates,return=minimal' });
-  if (!psRes.ok) console.error('[submit-results] progress_summary error:', (await psRes.text()).slice(0, 200));
+  // 4. Recompute + persist stars / streaks / badges / stage. Falls back to a
+  //    legacy progress_summary upsert if the Phase 2 columns are not migrated yet.
+  const progress = await recomputeAndPersistProgress({
+    sbFetch, serviceKey, childId: child_id, parentId: null,
+    lastScore: score, lastTotal: 56, topicsToReview,
+  });
+  if (!progress) {
+    const psRes = await sbFetch('progress_summary', 'POST', {
+      user_id: child_id, last_score: score, last_total: 56,
+      topics_to_review: topicsToReview,
+      last_session_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    }, serviceKey, { 'Prefer': 'resolution=merge-duplicates,return=minimal' });
+    if (!psRes.ok) console.error('[submit-results] progress_summary error:', (await psRes.text()).slice(0, 200));
+    try {
+      const profile = await fetchChildYearGroup(sbFetch, child_id, serviceKey);
+      await resetQuietWeeks(sbFetch, serviceKey, profile?.parent_id);
+    } catch (_) { /* never block paper marking */ }
+  }
 
   // 5. Stamp results_entered_at on guardian_papers
   await sbFetch(`guardian_papers?paper_code=eq.${cleanCode}`, 'PATCH',
@@ -437,21 +450,43 @@ export default async function handler(req, res) {
     }
   }
 
-  // 7. UPSERT progress_summary
-  const progressRow = {
-    user_id:          childId,
-    last_score:       session.score,
-    last_total:       session.total_questions,
-    topics_to_review: missedTopics || [],
-    last_session_at:  new Date().toISOString(),
-    updated_at:       new Date().toISOString(),
-  };
-  const psRes = await sbFetch('progress_summary', 'POST', progressRow, serviceKey, {
-    'Prefer': 'resolution=merge-duplicates,return=minimal',
-  });
-  if (!psRes.ok) {
-    const text = await psRes.text();
-    console.error('[save-session] progress_summary upsert error:', text.slice(0, 200));
+  // 7. Recompute + persist stars, streaks, badges, and stage from session history.
+  //    If Phase 2 columns are missing, persistProgressSummary retries with the
+  //    original fields so a finished Sprint is never lost.
+  let progress = null;
+  try {
+    progress = await recomputeAndPersistProgress({
+      sbFetch,
+      serviceKey,
+      childId,
+      parentId,
+      lastScore: session.score,
+      lastTotal: session.total_questions,
+      topicsToReview: missedTopics || [],
+    });
+  } catch (err) {
+    console.error('[save-session] progress recompute failed (non-fatal):', err.message);
+  }
+  if (!progress) {
+    const progressRow = {
+      user_id:          childId,
+      last_score:       session.score,
+      last_total:       session.total_questions,
+      topics_to_review: missedTopics || [],
+      last_session_at:  new Date().toISOString(),
+      updated_at:       new Date().toISOString(),
+    };
+    const psRes = await sbFetch('progress_summary', 'POST', progressRow, serviceKey, {
+      'Prefer': 'resolution=merge-duplicates,return=minimal',
+    });
+    if (!psRes.ok) {
+      const text = await psRes.text();
+      console.error('[save-session] progress_summary upsert error:', text.slice(0, 200));
+    }
+    try {
+      const profile = await fetchChildYearGroup(sbFetch, childId, serviceKey);
+      await resetQuietWeeks(sbFetch, serviceKey, profile?.parent_id || parentId);
+    } catch (_) { /* non-fatal */ }
   }
 
   // 8. Server-side increment of free_sprints_used (not trusted from client)
@@ -493,5 +528,5 @@ export default async function handler(req, res) {
   }
 
   console.log('[save-session] ✅ session', sessionId, 'saved for child', childId);
-  return res.status(200).json({ ok: true, sessionId, newFreeSprintsUsed });
+  return res.status(200).json({ ok: true, sessionId, newFreeSprintsUsed, progress });
 }

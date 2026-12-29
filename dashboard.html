@@ -530,6 +530,12 @@ let state = {
   weekDoneCount: 0,
   recentSessions: [],
   questionResults: [],
+  stars: 0,
+  currentStreak: 0,
+  longestStreak: 0,
+  currentStage: 1,
+  badges: [],
+  progressPersisted: false,
   subscribed: false,
   hasBilling: false,
   baselineNeeded: false,
@@ -655,10 +661,14 @@ function overallAccuracy(qr) {
 
 function detectStage(yearGroup, sessionsCount, accuracy) {
   const n = sessionsCount || 0;
-  if (n < 3) return 1;
-  if (n < 8) return 2;
-  if (n < 16 || accuracy < (yearGroup === 'P7' ? 75 : 70)) return 3;
-  return 4;
+  let stage = 1;
+  if (n < 3) stage = 1;
+  else if (n < 8) stage = 2;
+  else if (n < 16 || accuracy < (yearGroup === 'P7' ? 75 : 70)) stage = 3;
+  else stage = 4;
+  const persisted = Number(state.currentStage);
+  if (Number.isFinite(persisted) && persisted >= 1) stage = Math.max(stage, Math.min(4, persisted));
+  return stage;
 }
 
 function stageNames(yearGroup) {
@@ -805,19 +815,21 @@ function renderStars(streak, stars) {
     return `<div class="week-day${on ? ' on' : ''}"><div class="d">${label}</div><div class="m">${on ? '⭐' : '·'}</div></div>`;
   }).join('');
 
+  const earnedSet = new Set(Array.isArray(state.badges) ? state.badges : []);
   const best = Math.max(0, ...state.recentSessions.map(s => {
     const t = Number(s.total_questions) || 0;
     return t ? Math.round((Number(s.score) || 0) / t * 100) : 0;
   }), parseInt(localStorage.getItem('star_last_score') || '0', 10) || 0);
-  const hasCheckpoint = state.recentSessions.some(s => s.session_type === 'mini_sprint' || s.session_type === 'full_mock');
+  const stageNow = Number(state.currentStage) || 1;
   const badges = [
-    { id: 'first', ico: '🌱', nm: 'First Sprint', ds: 'Finish one session', earned: state.sessionsCount >= 1 },
-    { id: 'streak3', ico: '🔥', nm: '3-day streak', ds: 'Practise 3 days running', earned: streak >= 3 },
-    { id: 'streak7', ico: '🏅', nm: 'Week of STAR', ds: 'Practise 7 days running', earned: streak >= 7 },
-    { id: 'stars10', ico: '⭐', nm: '10 stars', ds: 'Collect 10 stars', earned: stars >= 10 },
-    { id: 'stars50', ico: '🌟', nm: '50 stars', ds: 'Collect 50 stars', earned: stars >= 50 },
-    { id: 'check', ico: '🏁', nm: 'Checkpoint', ds: 'Finish a Stage Checkpoint', earned: hasCheckpoint || state.sessionsCount >= 1 },
-    { id: 'ace', ico: '🏆', nm: 'High score', ds: 'Score 80% or more', earned: best >= 80 },
+    { id: 'first_sprint', ico: '🌱', nm: 'First Sprint', ds: 'Finish one session', earned: earnedSet.has('first_sprint') || state.sessionsCount >= 1 },
+    { id: 'streak_3', ico: '🔥', nm: '3-day streak', ds: 'Practise 3 days running', earned: earnedSet.has('streak_3') || streak >= 3 },
+    { id: 'streak_7', ico: '🏅', nm: 'Week of STAR', ds: 'Practise 7 days running', earned: earnedSet.has('streak_7') || streak >= 7 },
+    { id: 'accuracy_90', ico: '🎯', nm: '90% accuracy', ds: 'Score 90% or more', earned: earnedSet.has('accuracy_90') || best >= 90 },
+    { id: 'stage_1_clear', ico: '①', nm: 'Stage 1 clear', ds: 'Finish Stage 1', earned: earnedSet.has('stage_1_clear') || stageNow >= 2 },
+    { id: 'stage_2_clear', ico: '②', nm: 'Stage 2 clear', ds: 'Finish Stage 2', earned: earnedSet.has('stage_2_clear') || stageNow >= 3 },
+    { id: 'stage_3_clear', ico: '③', nm: 'Stage 3 clear', ds: 'Finish Stage 3', earned: earnedSet.has('stage_3_clear') || stageNow >= 4 },
+    { id: 'stage_4_clear', ico: '🏆', nm: 'Exam Ready', ds: 'Reach Stage 4', earned: earnedSet.has('stage_4_clear') || stageNow >= 4 },
   ];
   document.getElementById('badge-grid').innerHTML = badges.map(b =>
     `<div class="badge${b.earned ? ' earned' : ''}"><div class="ico">${b.ico}</div><div class="nm">${b.nm}</div><div class="ds">${b.earned ? 'Earned' : b.ds}</div></div>`
@@ -1070,12 +1082,26 @@ async function init() {
   state.questionResults = qr;
   state.baselineNeeded = baselineNeeded;
   state.trialLocked = !subscribed && !baselineNeeded;
+  state.progressPersisted = _dd.progressPersisted === true;
+  state.badges = Array.isArray(_dd.badges) ? _dd.badges : [];
+  state.currentStage = Number(_dd.currentStage) || 1;
+  state.longestStreak = Number(_dd.longestStreak) || 0;
 
   document.getElementById('hello-name').textContent = 'Hi ' + state.name + '!';
   document.getElementById('hello-sub').textContent = state.yearGroup + ' · ' + (stageNames(state.yearGroup)[detectStage(state.yearGroup, state.sessionsCount, overallAccuracy(qr)) - 1]);
 
-  const streak = computeStreak(recent);
-  const stars = computeStars(recent, qr);
+  const computedStreak = computeStreak(recent);
+  const computedStars = computeStars(recent, qr);
+  const persistedStars = Number(_dd.stars);
+  // Prefer persisted stars so phones/tablets/desktops stay in sync. Fall back
+  // to computing from sessions when the row has not been backfilled yet.
+  const stars = (state.progressPersisted && Number.isFinite(persistedStars))
+    ? Math.max(persistedStars, computedStars)
+    : computedStars;
+  // Current streak is date-sensitive, so use the live session calendar.
+  const streak = computedStreak;
+  state.stars = stars;
+  state.currentStreak = streak;
   const stageInfo = buildPath();
   renderTopics();
   renderStars(streak, stars);

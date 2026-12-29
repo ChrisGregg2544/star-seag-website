@@ -8,6 +8,13 @@
    Returns: { ok, sessionsCount, weekDoneCount, lastScore, lastTotal,
               topicsToReview, questionResults, baselineComplete }
 ══════════════════════════════════════════════════════ */
+import {
+  computeProgressSnapshot,
+  fetchProgressRow,
+  mergeProgressView,
+  parseBadges,
+} from '../lib/progress.js';
+
 export const config = { maxDuration: 10 };
 
 const SUPABASE_URL = 'https://iutcgogmxhaqgaxkznxu.supabase.co';
@@ -107,12 +114,19 @@ export default async function handler(req, res) {
   );
   const guardianTestCount = countHeader(guardianCountRes);
 
-  // 3. Progress summary (last score + topics to review)
-  const psRes  = await sbGet(
-    `progress_summary?user_id=eq.${childId}&select=last_score,last_total,topics_to_review&limit=1`,
-    serviceKey
-  );
-  const [ps]   = psRes.ok ? await psRes.json() : [null];
+  // 3. Progress summary (last score + topics to review + Phase 2 persisted fields)
+  function sbFetch(path, method, body, key) {
+    return fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+      method: method || 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': key,
+        'Authorization': `Bearer ${key}`,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  }
+  const { row: ps } = await fetchProgressRow(sbFetch, childId, serviceKey);
 
   // 4. Question results (for skills map) — cap at 1000 rows (sufficient for skill map)
   const qrRes  = await sbGet(
@@ -121,9 +135,9 @@ export default async function handler(req, res) {
   );
   const qrData = qrRes.ok ? await qrRes.json() : [];
 
-  // 5. baseline_complete from profile
+  // 5. baseline_complete + year_group from profile
   const profRes = await sbGet(
-    `profiles?id=eq.${childId}&select=baseline_complete&limit=1`,
+    `profiles?id=eq.${childId}&select=baseline_complete,year_group&limit=1`,
     serviceKey
   );
   const [prof] = profRes.ok ? await profRes.json() : [null];
@@ -150,6 +164,18 @@ export default async function handler(req, res) {
   }
   recentSessions = recentSessions.filter(r => r && r.completed_at);
 
+  const computed = computeProgressSnapshot({
+    yearGroup: prof?.year_group || 'P6',
+    sessions: recentSessions,
+    questionResults: Array.isArray(qrData) ? qrData : [],
+    previous: ps,
+  });
+  const merged = mergeProgressView({
+    persisted: ps,
+    computed,
+    sessionsCount: sessionsCount || recentSessions.length,
+  });
+
   return res.status(200).json({
     ok:               true,
     sessionsCount,
@@ -162,5 +188,11 @@ export default async function handler(req, res) {
     questionResults:  Array.isArray(qrData) ? qrData : [],
     baselineComplete: prof?.baseline_complete === true,
     recentSessions,
+    stars:            merged.stars,
+    currentStreak:    merged.current_streak,
+    longestStreak:    merged.longest_streak,
+    currentStage:     merged.current_stage,
+    badges:           merged.badges.length ? merged.badges : parseBadges(ps?.badges),
+    progressPersisted: merged.progressPersisted,
   });
 }

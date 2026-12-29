@@ -446,6 +446,9 @@
     .nav-signout { display: none; }
     .feedback-panel { margin: 18px 16px 0; }
     .results-stars { font-size: 1.6rem; letter-spacing: 2px; margin-top: 8px; }
+    .results-rewards { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+    .results-reward-pill { display: inline-flex; align-items: center; gap: 6px; background: #FFF8F0; border: 2px solid #FFCC80; color: #9A3412; border-radius: 999px; padding: 6px 12px; font-size: .78rem; font-weight: 800; }
+    .results-reward-pill.level { background: #EEF2FF; border-color: #C7D2FE; color: #3730A3; }
   </style>
   <style>
     .star-footer { width: 100%; max-width: 1000px; margin: 40px auto 0; padding: 28px 16px 0; border-top: 2px solid var(--cream-border); }
@@ -737,6 +740,7 @@
     <div class="results-title" id="res-title">Sprint Complete!</div>
     <div class="results-sub" id="res-sub">Here's how you did this session.</div>
     <div class="results-stars" id="res-stars-earned"></div>
+    <div class="results-rewards" id="res-rewards" style="display:none;"></div>
   </div>
   <div class="results-score-bar">
     <div style="text-align:center"><div class="results-score-num" id="res-fraction"></div><div class="results-score-label">Score</div></div>
@@ -1413,6 +1417,8 @@ function showExhausted() {
   const starsEarned = sessionTotal === 0 ? 0 : (pct >= 100 ? 3 : pct >= 80 ? 2 : 1);
   const starsEl = document.getElementById('res-stars-earned');
   if (starsEl) starsEl.textContent = starsEarned ? ('⭐'.repeat(starsEarned) + '  ' + starsEarned + ' star' + (starsEarned === 1 ? '' : 's') + ' earned') : '';
+  const rewardsEl = document.getElementById('res-rewards');
+  if (rewardsEl) { rewardsEl.style.display = 'none'; rewardsEl.innerHTML = ''; }
 
   document.getElementById('res-fraction').textContent = `${sessionCorrect}/${sessionTotal || 0}`;
   document.getElementById('res-pct2').textContent     = pct + '%';
@@ -2326,6 +2332,44 @@ function reportEmptyPool() {
   }).catch(() => {});
 }
 
+const BADGE_LABELS = {
+  first_sprint: 'First Sprint',
+  streak_3: '3-day streak',
+  streak_7: 'Week of STAR',
+  stage_1_clear: 'Stage 1 clear',
+  stage_2_clear: 'Stage 2 clear',
+  stage_3_clear: 'Stage 3 clear',
+  stage_4_clear: 'Exam Ready',
+  accuracy_90: '90% accuracy',
+};
+
+function applyProgressRewards(progress) {
+  if (!progress) return;
+  const starsEl = document.getElementById('res-stars-earned');
+  const earned = Number(progress.starsEarned);
+  if (starsEl && Number.isFinite(earned) && earned > 0) {
+    starsEl.textContent = '⭐'.repeat(earned) + '  ' + earned + ' star' + (earned === 1 ? '' : 's') + ' earned';
+  }
+  const rewardsEl = document.getElementById('res-rewards');
+  if (!rewardsEl) return;
+  const bits = [];
+  if (progress.stageUp) {
+    const stage = Number(progress.current_stage) || '';
+    const name = progress.stageName ? ' · ' + progress.stageName : '';
+    bits.push('<div class="results-reward-pill level">🚀 Stage Level-Up' + (stage ? ' — Stage ' + stage + ' of 4' + name : '') + '</div>');
+  }
+  (Array.isArray(progress.newBadges) ? progress.newBadges : []).forEach(id => {
+    bits.push('<div class="results-reward-pill">🏅 New badge: ' + (BADGE_LABELS[id] || id) + '</div>');
+  });
+  if (!bits.length) {
+    rewardsEl.style.display = 'none';
+    rewardsEl.innerHTML = '';
+    return;
+  }
+  rewardsEl.innerHTML = bits.join('');
+  rewardsEl.style.display = 'flex';
+}
+
 function saveSessionToSupabase(missedQs) {
   missedQs = missedQs || [];
   // Never persist a session with no questions served (defence-in-depth; the
@@ -2376,6 +2420,7 @@ function saveSessionToSupabase(missedQs) {
       localStorage.setItem('star_free_sprints_used', String(json.newFreeSprintsUsed));
       if (window._starAccess) window._starAccess.freeUsed = json.newFreeSprintsUsed;
     }
+    applyProgressRewards(json.progress);
 
   });
 }
