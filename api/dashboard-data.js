@@ -12,6 +12,7 @@ import {
   computeProgressSnapshot,
   fetchProgressRow,
   mergeProgressView,
+  normalizeQuestionResults,
   parseBadges,
 } from '../lib/progress.js';
 
@@ -133,7 +134,8 @@ export default async function handler(req, res) {
     `question_results?user_id=eq.${childId}&select=topic,correct&limit=1000`,
     serviceKey
   );
-  const qrData = qrRes.ok ? await qrRes.json() : [];
+  const qrRaw = qrRes.ok ? await qrRes.json() : [];
+  const qrData = normalizeQuestionResults(Array.isArray(qrRaw) ? qrRaw : []);
 
   // 5. baseline_complete + year_group from profile
   const profRes = await sbGet(

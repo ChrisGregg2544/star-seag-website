@@ -11,6 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet"/>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3"></script>
   <script src="cookie-consent.js"></script>
+  <script src="kid-path.js"></script>
   <style>
     :root {
       --orange:       #F97316;
@@ -482,6 +483,7 @@ const TOPIC_MAP = {
   grammar:               'Grammar',
   spelling:              'Spelling',
   vocabulary:            'Vocabulary',
+  comprehension:         'Comprehension',
   comprehension_mc:      'Comprehension',
   comprehension_written: 'Comprehension (written)',
   arithmetic:            'Arithmetic',
@@ -492,7 +494,7 @@ const TOPIC_MAP = {
   algebra_sequences:     'Algebra',
 };
 
-const ENGLISH_TOPICS = new Set(['punctuation','grammar','spelling','vocabulary','comprehension_mc','comprehension_written']);
+const ENGLISH_TOPICS = new Set(['punctuation','grammar','spelling','vocabulary','comprehension','comprehension_mc','comprehension_written']);
 const MATHS_TOPICS   = new Set(['arithmetic','geometry','fractions_decimals','measurement','statistics','algebra_sequences']);
 
 function esc(s) {
@@ -527,7 +529,8 @@ async function signOut() {
 }
 
 function topicLabel(raw) {
-  return TOPIC_MAP[raw] || raw.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  const slug = (window.KidPath && KidPath.canonicalTopic) ? KidPath.canonicalTopic(raw) : raw;
+  return TOPIC_MAP[slug] || TOPIC_MAP[raw] || String(raw || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
 
 function relativeTime(iso) {
@@ -1179,7 +1182,11 @@ window.addEventListener('DOMContentLoaded', async () => {
   childIds.forEach(id => { _sessionsByChild[id] = []; _qrByChild[id] = []; });
   allSessions.forEach(s => { if (_sessionsByChild[s.user_id]) _sessionsByChild[s.user_id].push(s); });
   allProgress.forEach(p => { _progressByChild[p.user_id] = p; });
-  allQR.forEach(r => { if (_qrByChild[r.user_id]) _qrByChild[r.user_id].push(r); });
+  allQR.forEach(r => {
+    if (!_qrByChild[r.user_id]) return;
+    const topic = (window.KidPath && KidPath.canonicalTopic) ? KidPath.canonicalTopic(r.topic) : r.topic;
+    _qrByChild[r.user_id].push({ ...r, topic: topic || r.topic });
+  });
 
   // 4. Store kids in module scope for card refresh
   _kidsData = kids;

@@ -8,6 +8,8 @@
 ══════════════════════════════════════════════════════ */
 export const config = { maxDuration: 15 };
 
+import { normalizeQuestionResults } from '../lib/progress.js';
+
 const SUPABASE_URL = 'https://iutcgogmxhaqgaxkznxu.supabase.co';
 
 function sbFetch(path, method, body, serviceKey, extraHeaders = {}) {
@@ -225,7 +227,8 @@ async function handleGetParentStats(req, res, serviceKey, callerId) {
 
   const sessions        = sessionsRes.ok ? await sessionsRes.json() : [];
   const progress        = progressRes.ok ? await progressRes.json() : [];
-  const questionResults = qrRes.ok       ? await qrRes.json()       : [];
+  const questionResultsRaw = qrRes.ok    ? await qrRes.json()       : [];
+  const questionResults = normalizeQuestionResults(Array.isArray(questionResultsRaw) ? questionResultsRaw : []);
 
   if (!sessionsRes.ok) console.error('[child/get-parent-stats] sessions error:', sessionsRes.status);
   if (!progressRes.ok) console.error('[child/get-parent-stats] progress error:', progressRes.status);

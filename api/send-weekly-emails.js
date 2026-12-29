@@ -11,6 +11,7 @@
      CRON_SECRET
 ══════════════════════════════════════════════════════ */
 import {
+  canonicalTopic,
   computeStage,
   computeStreak,
   sprintsUntilCheckpoint,
@@ -154,7 +155,7 @@ export function buildChildStats(childId, sessions, questionResults, extras = {})
 
   const topicMap = {};
   for (const qr of childQR) {
-    const t = (qr.topic || 'other').toLowerCase();
+    const t = canonicalTopic(qr.topic) || 'other';
     if (!topicMap[t]) topicMap[t] = { correct: 0, total: 0 };
     topicMap[t].total++;
     if (qr.correct) topicMap[t].correct++;

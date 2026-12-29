@@ -635,9 +635,9 @@
   </div>
 </div>
 
-<div class="question-card" id="question-card">
+<div class="question-card" id="question-card" style="display:none;">
   <div class="card-header">
-    <div id="card-type-badge" class="card-type-badge badge-maths">📐 Maths</div>
+    <div id="card-type-badge" class="card-type-badge">Loading…</div>
     <div class="card-topic" id="card-topic">Loading…</div>
     <div class="card-marks" id="card-marks">1 mark</div>
   </div>
@@ -853,6 +853,20 @@ let sessionTotal     = 0;      // across all batches
 let batchOffset      = 0;      // questions completed before current batch (for display)
 let nextBatchPromise = null;   // background pre-fetch
 
+function updateLiveScore() {
+  const correctEl = document.getElementById('score-correct');
+  const wrongEl = document.getElementById('score-wrong');
+  if (!correctEl || !wrongEl) return;
+  const correct = sessionCorrect || 0;
+  const wrong = Math.max(0, (sessionTotal || 0) - correct);
+  correctEl.textContent = correct + ' correct';
+  wrongEl.textContent = wrong + ' wrong';
+}
+
+function revealStudyUi() {
+  document.body.style.opacity = '1';
+}
+
 /* ════════════════════════════════
    LOADING STATE
 ════════════════════════════════ */
@@ -920,7 +934,7 @@ function rebuildQuestionCard() {
   card.style.boxShadow  = '';
   card.innerHTML = `
     <div class="card-header">
-      <div id="card-type-badge" class="card-type-badge badge-maths">📐 Maths</div>
+      <div id="card-type-badge" class="card-type-badge">Loading…</div>
       <div class="card-topic" id="card-topic">Loading…</div>
       <div class="card-marks" id="card-marks">1 mark</div>
     </div>
@@ -1238,6 +1252,7 @@ function showTopicPicker() {
   document.getElementById('question-card').style.display = 'none';
   document.getElementById('progress-section').style.display = 'none';
   document.getElementById('results-panel').classList.remove('visible');
+  revealStudyUi();
 }
 
 function selectTopic(topic) {
@@ -1291,8 +1306,8 @@ async function startStudy(topic) {
   document.getElementById('track-badge').textContent = (urlModeNow === 'mini-mock' || topic === 'mixed')
     ? '🏁 Checkpoint'
     : '⚡ ' + (TOPIC_DISPLAY[topic] || topic);
-  document.getElementById('score-correct').textContent = '0 correct';
-  document.getElementById('score-wrong').textContent   = '0 wrong';
+  updateLiveScore();
+  revealStudyUi();
 
   showLoadingState();
 
@@ -1506,6 +1521,7 @@ async function init() {
   } else {
     await startStudy('mixed');
   }
+  revealStudyUi();
 }
 
 function buildProgressPips() {
@@ -1895,7 +1911,7 @@ async function submitAnswer() {
   sessionTotal++;
   allSessionQuestions.push({
     question_id:   q._id,
-    topic:         q.topic,
+    topic:         q._rawTopic || q.topic,
     question_type: q.type,
     correct:       isCorrect,
   });
@@ -1910,8 +1926,7 @@ async function submitAnswer() {
   globalAnswers[batchOffset + currentQ] = isCorrect ? 'correct' : 'wrong';
   const pip = document.getElementById('pip-' + (batchOffset + currentQ));
   if (pip) pip.className = 'progress-pip ' + (isCorrect ? 'correct' : 'wrong');
-  document.getElementById('score-correct').textContent = score.correct + ' correct';
-  document.getElementById('score-wrong').textContent   = score.wrong + ' wrong';
+  updateLiveScore();
 
   const nextBtn = document.getElementById('btn-next');
   if (sessionTotal >= MAX_QUESTIONS) {
@@ -2006,6 +2021,7 @@ async function nextQuestion() {
   userAnswers = new Array(next.length).fill(null);
   score       = { correct: 0, wrong: 0 };
   currentQ    = 0;
+  updateLiveScore();
 
   const card = document.getElementById('question-card');
   card.classList.add('card-refreshing');
@@ -2109,7 +2125,7 @@ function _showResultsInternal() {
     // Only write star_sessions for guests — prevents double-syncing logged-in sessions
     if (window._starAccess?.isGuest) {
       const sessions = JSON.parse(localStorage.getItem('star_sessions') || '[]');
-      sessions.unshift({ date: now, score: pct, track: sessionStorage.getItem('star_year') || 'P6', correct: score.correct, total: QUESTIONS.length });
+      sessions.unshift({ date: now, score: pct, track: sessionStorage.getItem('star_year') || 'P6', correct: sessionCorrect, total: sessionTotal });
       if (sessions.length > 20) sessions.length = 20;
       localStorage.setItem('star_sessions', JSON.stringify(sessions));
       console.log('[study] star_sessions updated (guest), total saved:', sessions.length);
@@ -2689,8 +2705,13 @@ async function checkAccess() {
 
 window.addEventListener('DOMContentLoaded', async () => {
   const allowed = await checkAccess();
-  document.body.style.opacity = '1';
-  if (allowed) init();
+  try {
+    if (allowed) await init();
+    else revealStudyUi();
+  } catch (err) {
+    console.error('[study] init failed:', err);
+    revealStudyUi();
+  }
 });
 </script>
 
