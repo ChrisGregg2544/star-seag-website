@@ -7,7 +7,7 @@
    Body: { childId, session, questionResults, missedTopics, freeSprintsUsed }
    Returns: { ok: true, sessionId } or { ok: false, error: string }
 ══════════════════════════════════════════════════════ */
-import { recomputeAndPersistProgress, resetQuietWeeks, fetchChildYearGroup } from '../lib/progress.js';
+import { recomputeAndPersistProgress, resetQuietWeeks, fetchChildYearGroup, canonicalTopic } from '../lib/progress.js';
 
 export const config = { maxDuration: 20 };
 
@@ -419,7 +419,7 @@ export default async function handler(req, res) {
       session_id:    sessionId,
       user_id:       childId,
       question_id:   q.question_id,
-      topic:         q.topic,
+      topic:         canonicalTopic(q.topic) || q.topic || null,
       question_type: q.question_type,
       correct:       q.correct,
     }));
