@@ -222,7 +222,7 @@
     </div>
   </a>
   <div class="nav-right">
-    <a class="nav-btn-back" href="parent-dashboard.html">← Dashboard</a>
+    <a class="nav-btn-back" href="dashboard.html#parent">← Dashboard</a>
   </div>
 </nav>
 
@@ -287,6 +287,7 @@ const sb = createClient(
 
 let selectedYear = null;
 let accessToken  = null;
+let canAddChild  = true;
 
 // Auth check + subscription check + pricing transparency
 (async () => {
@@ -298,37 +299,29 @@ let accessToken  = null;
     const userId = data.session.user.id;
 
     // Run subscription check and additional-children count in parallel
-    const [subRes, { data: additionalChildren }] = await Promise.all([
-      fetch('/api/subscription?action=check', {
-        headers: { 'Authorization': `Bearer ${accessToken}` },
-      }),
-      sb.from('profiles').select('id').eq('parent_id', userId),
-    ]);
-
+    const subRes = await fetch('/api/subscription?action=check', {
+      headers: { 'Authorization': `Bearer ${accessToken}` },
+    });
     const subData       = subRes.ok ? await subRes.json() : {};
     const isSubscribed  = subData.subscribed === true;
-    // Children added via add-child.html (parent_id rows)
-    const extraCount    = Array.isArray(additionalChildren) ? additionalChildren.length : 0;
-    // A subscribed parent always has at least one child from onboarding
-    const totalExisting = isSubscribed ? 1 + extraCount : extraCount;
-    // Price after adding this child: £14.99 first child + £10 each extra
+    const totalExisting = Math.max(1, Number(subData.childCount) || 1);
     const gbp = (pence) => {
       const pounds = Math.trunc(pence / 100);
       const pennies = Math.abs(pence % 100);
       return pennies === 0 ? String(pounds) : pounds + '.' + String(pennies).padStart(2, '0');
     };
+    const currentPrice  = gbp(1499 + Math.max(0, totalExisting - 1) * 1000);
     const newPrice      = gbp(1499 + totalExisting * 1000);
+    const trialDays     = Number(subData.trialDays) || 7;
 
     const infoEl = document.getElementById('pricing-info');
     if (!isSubscribed) {
-      // No subscription yet — this is their first child setup
-      infoEl.innerHTML = `Adding your first child will set your subscription to <strong>£14.99/month</strong> after your 7-day free trial.`;
+      infoEl.innerHTML = `Adding another child needs an active subscription or trial. The first child is included when you subscribe (£14.99/month${trialDays ? ', ' + trialDays + '-day trial for new subscribers' : ''}).`;
+      canAddChild = false;
+      document.getElementById('btn-submit').disabled = true;
     } else if (totalExisting === 1) {
-      // Subscribed for primary child only, adding second
-      infoEl.innerHTML = `Adding another child will add <strong>£10/month</strong> to your subscription, bringing your total to <strong>£${newPrice}/month</strong>.`;
+      infoEl.innerHTML = `You currently have <strong>1 child</strong> (£${currentPrice}/month). Adding another child will add <strong>£10/month</strong>, bringing your total to <strong>£${newPrice}/month</strong>.`;
     } else {
-      // Two or more existing children
-      const currentPrice = gbp(1499 + (totalExisting - 1) * 1000);
       infoEl.innerHTML =
         `You currently have <strong>${totalExisting} children</strong> on your subscription ` +
         `(<strong>£${currentPrice}/month</strong>). Adding another child will update your subscription to ` +
@@ -351,7 +344,7 @@ nameInput.addEventListener('keydown', e => {
 });
 
 function checkReady() {
-  submitBtn.disabled = !(nameInput.value.trim().length > 0 && selectedYear);
+  submitBtn.disabled = !canAddChild || !(nameInput.value.trim().length > 0 && selectedYear);
 }
 
 function selectYear(yr) {
@@ -408,17 +401,15 @@ async function submit() {
     const successView = document.getElementById('success-view');
     document.getElementById('success-title').textContent = `${json.name} added! 🎉`;
 
-    const priceLine = json.childCount > 1 && json.newMonthlyGbp
-      ? ` Your subscription has been updated to £${json.newMonthlyGbp}/month.`
-      : json.childCount === 1 && json.newMonthlyGbp
-        ? ` Your subscription is £${json.newMonthlyGbp}/month.`
-        : '';
+    const priceLine = json.newMonthlyGbp
+      ? ` Your subscription is now £${json.newMonthlyGbp}/month for ${json.childCount} child${json.childCount === 1 ? '' : 'ren'}.`
+      : '';
     document.getElementById('success-sub').textContent =
-      `${json.name} will now appear on your parent dashboard.${priceLine}`;
+      `${json.name} will now appear on your dashboard.${priceLine}`;
 
     successView.classList.add('show');
 
-    setTimeout(() => { window.location.href = 'parent-dashboard.html'; }, 2200);
+    setTimeout(() => { window.location.href = 'dashboard.html#parent'; }, 2200);
 
   } catch (err) {
     console.error('[add-child]', err);

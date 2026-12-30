@@ -1,17 +1,21 @@
 /* ══════════════════════════════════════════════════════
    /api/stripe-webhook.js
-   Handles Stripe events and syncs subscription state to:
-     • profiles             — checked by pricing.html
-     • parent_subscriptions — checked by save-session.js / add-child.js
+   Handles Stripe events and syncs subscription state to
+   parent_subscriptions. Does not write billing columns on profiles.
 ══════════════════════════════════════════════════════ */
 
 import crypto from 'crypto';
+import { fetchFamilyProfiles } from '../lib/family.js';
+import {
+  checkoutUpdatesFromSession,
+  shouldIgnoreStaleCheckout,
+  subscriptionUpdatesFromStripe,
+} from '../lib/webhook.js';
 
 export const config = { api: { bodyParser: false } };
 
 const SUPABASE_URL = 'https://iutcgogmxhaqgaxkznxu.supabase.co';
 
-// ── Raw body reader (needed for Stripe signature verification) ────────────────
 async function getRawBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -21,7 +25,6 @@ async function getRawBody(req) {
   });
 }
 
-// ── Stripe signature verification ─────────────────────────────────────────────
 function verifyStripeSignature(rawBody, sigHeader, secret) {
   const parts = sigHeader.split(',').reduce((acc, part) => {
     const [key, val] = part.split('=');
@@ -34,7 +37,7 @@ function verifyStripeSignature(rawBody, sigHeader, secret) {
   if (!timestamp || !signature) return false;
 
   const now = Math.floor(Date.now() / 1000);
-  if (Math.abs(now - parseInt(timestamp)) > 300) return false;
+  if (Math.abs(now - parseInt(timestamp, 10)) > 300) return false;
 
   const expected = crypto
     .createHmac('sha256', secret)
@@ -51,7 +54,6 @@ function verifyStripeSignature(rawBody, sigHeader, secret) {
   }
 }
 
-// ── Supabase REST helpers ─────────────────────────────────────────────────────
 function sbFetch(path, method, body, serviceKey, extraHeaders = {}) {
   return fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     method,
@@ -65,56 +67,245 @@ function sbFetch(path, method, body, serviceKey, extraHeaders = {}) {
   });
 }
 
-async function patchProfiles(serviceKey, filterField, filterValue, updates) {
+async function readJson(res) {
+  try { return await res.json(); } catch { return null; }
+}
+
+async function alreadyProcessed(serviceKey, eventId) {
   const res = await sbFetch(
-    `profiles?${filterField}=eq.${encodeURIComponent(filterValue)}`,
-    'PATCH', updates, serviceKey, { 'Prefer': 'return=minimal' }
+    `stripe_webhook_events?id=eq.${encodeURIComponent(eventId)}&select=id&limit=1`,
+    'GET', undefined, serviceKey
+  );
+  if (!res.ok) return false; // table missing — continue without dedup
+  const rows = await readJson(res);
+  return Array.isArray(rows) && rows.length > 0;
+}
+
+async function markProcessed(serviceKey, event) {
+  const res = await sbFetch(
+    'stripe_webhook_events',
+    'POST',
+    { id: event.id, type: event.type },
+    serviceKey,
+    { Prefer: 'return=minimal' }
   );
   if (!res.ok) {
     const txt = await res.text();
-    console.error(`[webhook] profiles PATCH failed (${filterField}=${filterValue}):`, txt.slice(0, 200));
-  } else {
-    console.log(`[webhook] profiles updated (${filterField}=${filterValue}):`, updates);
+    if (!/duplicate|unique|stripe_webhook_events|schema cache|does not exist/i.test(txt)) {
+      console.warn('[webhook] could not record event id:', txt.slice(0, 160));
+    }
   }
+}
+
+async function loadSubByParent(serviceKey, parentId) {
+  const res = await sbFetch(
+    `parent_subscriptions?parent_id=eq.${parentId}&select=*&limit=1`,
+    'GET', undefined, serviceKey
+  );
+  if (!res.ok) throw new Error('parent_subscriptions lookup failed');
+  const rows = await readJson(res);
+  return Array.isArray(rows) && rows[0] ? rows[0] : null;
+}
+
+async function loadSubByCustomer(serviceKey, customerId) {
+  if (!customerId) return null;
+  const res = await sbFetch(
+    `parent_subscriptions?stripe_customer_id=eq.${encodeURIComponent(customerId)}&select=*&limit=1`,
+    'GET', undefined, serviceKey
+  );
+  if (!res.ok) throw new Error('parent_subscriptions customer lookup failed');
+  const rows = await readJson(res);
+  return Array.isArray(rows) && rows[0] ? rows[0] : null;
 }
 
 async function upsertParentSub(serviceKey, parentId, updates) {
-  const res = await sbFetch(
+  const payload = { parent_id: parentId, ...updates, updated_at: new Date().toISOString() };
+  let res = await sbFetch(
     'parent_subscriptions',
     'POST',
-    { parent_id: parentId, ...updates },
+    payload,
     serviceKey,
-    { 'Prefer': 'resolution=merge-duplicates,return=minimal' }
+    { Prefer: 'resolution=merge-duplicates,return=minimal' }
   );
   if (!res.ok) {
     const txt = await res.text();
-    console.error(`[webhook] parent_subscriptions UPSERT failed (parent_id=${parentId}):`, txt.slice(0, 200));
-  } else {
-    console.log(`[webhook] parent_subscriptions upserted (parent_id=${parentId}):`, updates);
+    if (/trial_used|past_due_since|past_due|column|schema cache|check constraint/i.test(txt)) {
+      const fallback = { ...payload };
+      delete fallback.trial_used;
+      delete fallback.past_due_since;
+      if (fallback.subscription_status === 'past_due') fallback.subscription_status = 'active';
+      res = await sbFetch(
+        'parent_subscriptions',
+        'POST',
+        fallback,
+        serviceKey,
+        { Prefer: 'resolution=merge-duplicates,return=minimal' }
+      );
+      if (!res.ok) {
+        const txt2 = await res.text();
+        throw new Error('parent_subscriptions upsert failed: ' + txt2.slice(0, 180));
+      }
+      return;
+    }
+    throw new Error('parent_subscriptions upsert failed: ' + txt.slice(0, 180));
   }
 }
 
-async function patchParentSub(serviceKey, filterField, filterValue, updates) {
+async function patchParentSubByCustomer(serviceKey, customerId, updates) {
   const res = await sbFetch(
-    `parent_subscriptions?${filterField}=eq.${encodeURIComponent(filterValue)}`,
-    'PATCH', updates, serviceKey, { 'Prefer': 'return=minimal' }
+    `parent_subscriptions?stripe_customer_id=eq.${encodeURIComponent(customerId)}`,
+    'PATCH',
+    { ...updates, updated_at: new Date().toISOString() },
+    serviceKey,
+    { Prefer: 'return=representation' }
   );
   if (!res.ok) {
     const txt = await res.text();
-    console.error(`[webhook] parent_subscriptions PATCH failed (${filterField}=${filterValue}):`, txt.slice(0, 200));
-  } else {
-    console.log(`[webhook] parent_subscriptions updated (${filterField}=${filterValue}):`, updates);
+    if (/trial_used|past_due_since|past_due|column|schema cache|check constraint/i.test(txt)) {
+      const fallback = { ...updates };
+      delete fallback.trial_used;
+      delete fallback.past_due_since;
+      if (fallback.subscription_status === 'past_due') fallback.subscription_status = 'active';
+      const retry = await sbFetch(
+        `parent_subscriptions?stripe_customer_id=eq.${encodeURIComponent(customerId)}`,
+        'PATCH',
+        { ...fallback, updated_at: new Date().toISOString() },
+        serviceKey,
+        { Prefer: 'return=representation' }
+      );
+      if (!retry.ok) throw new Error('parent_subscriptions patch failed: ' + (await retry.text()).slice(0, 180));
+      const rows = await readJson(retry);
+      return Array.isArray(rows) ? rows : [];
+    }
+    throw new Error('parent_subscriptions patch failed: ' + txt.slice(0, 180));
+  }
+  const rows = await readJson(res);
+  return Array.isArray(rows) ? rows : [];
+}
+
+async function childrenCountFor(serviceKey, parentId) {
+  try {
+    const family = await fetchFamilyProfiles(sbFetch, serviceKey, parentId);
+    return Math.max(1, family.childCount || 1);
+  } catch {
+    return 1;
   }
 }
 
-// ── Webhook handler ───────────────────────────────────────────────────────────
+async function fetchStripeSubscription(subscriptionId) {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key || !subscriptionId) return null;
+  const res = await fetch(`https://api.stripe.com/v1/subscriptions/${subscriptionId}`, {
+    headers: { Authorization: `Bearer ${key}` },
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function processStripeEvent(event, serviceKey) {
+  switch (event.type) {
+    case 'checkout.session.completed': {
+      const session = event.data.object;
+      let subscription = null;
+      const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
+      if (subId) subscription = await fetchStripeSubscription(subId);
+      const mapped = checkoutUpdatesFromSession(session, subscription || session.subscription);
+      if (!mapped.userId) {
+        throw new Error('checkout.session.completed missing userId metadata');
+      }
+      const existing = await loadSubByParent(serviceKey, mapped.userId);
+      if (shouldIgnoreStaleCheckout(existing, mapped.status)) {
+        console.log('[webhook] ignoring stale checkout for', mapped.userId);
+        return;
+      }
+      const children_count = await childrenCountFor(serviceKey, mapped.userId);
+      await upsertParentSub(serviceKey, mapped.userId, {
+        subscription_status: mapped.status,
+        stripe_customer_id: mapped.customerId,
+        stripe_subscription_id: mapped.subscriptionId,
+        trial_end: mapped.trialEnd,
+        trial_used: mapped.trialUsed || existing?.trial_used || false,
+        children_count,
+        past_due_since: mapped.status === 'past_due' ? (existing?.past_due_since || new Date().toISOString()) : null,
+      });
+      return;
+    }
+
+    case 'customer.subscription.created':
+    case 'customer.subscription.updated': {
+      const sub = event.data.object;
+      const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer?.id;
+      const parentId = sub.metadata?.userId || null;
+      let existing = await loadSubByCustomer(serviceKey, customerId);
+      if (!existing && parentId) existing = await loadSubByParent(serviceKey, parentId);
+      const updates = subscriptionUpdatesFromStripe(sub, existing);
+      const ownerId = existing?.parent_id || parentId;
+      if (!ownerId) {
+        throw new Error('subscription event arrived before customer was linked and no userId metadata was present');
+      }
+      updates.children_count = await childrenCountFor(serviceKey, ownerId);
+      await upsertParentSub(serviceKey, ownerId, updates);
+      return;
+    }
+
+    case 'customer.subscription.deleted': {
+      const sub = event.data.object;
+      const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer?.id;
+      const parentId = sub.metadata?.userId || null;
+      const updates = {
+        subscription_status: 'inactive',
+        stripe_subscription_id: null,
+        past_due_since: null,
+      };
+      if (customerId) {
+        const patched = await patchParentSubByCustomer(serviceKey, customerId, updates);
+        if (patched.length) return;
+      }
+      if (parentId) {
+        await upsertParentSub(serviceKey, parentId, updates);
+        return;
+      }
+      throw new Error('subscription.deleted could not be matched to a parent');
+    }
+
+    case 'invoice.payment_failed': {
+      const invoice = event.data.object;
+      const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
+      if (!customerId) return;
+      const existing = await loadSubByCustomer(serviceKey, customerId);
+      if (!existing) return;
+      await upsertParentSub(serviceKey, existing.parent_id, {
+        subscription_status: 'past_due',
+        past_due_since: existing.past_due_since || new Date().toISOString(),
+      });
+      return;
+    }
+
+    case 'invoice.paid': {
+      const invoice = event.data.object;
+      const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
+      if (!customerId) return;
+      const existing = await loadSubByCustomer(serviceKey, customerId);
+      if (!existing) return;
+      if (existing.subscription_status === 'past_due' || existing.past_due_since) {
+        await upsertParentSub(serviceKey, existing.parent_id, {
+          subscription_status: 'active',
+          past_due_since: null,
+        });
+      }
+      return;
+    }
+
+    default:
+      console.log('[webhook] unhandled event type:', event.type);
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).end();
 
   const webhookSecret  = process.env.STRIPE_WEBHOOK_SECRET;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  console.log('[webhook] env — webhookSecret:', !!webhookSecret, '| serviceRoleKey:', !!serviceRoleKey);
 
   if (!webhookSecret || !serviceRoleKey) {
     console.error('[webhook] missing env vars');
@@ -124,13 +315,11 @@ export default async function handler(req, res) {
   const rawBody   = await getRawBody(req);
   const sigHeader = req.headers['stripe-signature'];
   if (!sigHeader) {
-    console.error('[webhook] no stripe-signature header');
     return res.status(400).json({ error: 'No signature' });
   }
 
   const valid = verifyStripeSignature(rawBody.toString('utf8'), sigHeader, webhookSecret);
   if (!valid) {
-    console.error('[webhook] signature verification failed');
     return res.status(400).json({ error: 'Invalid signature' });
   }
 
@@ -141,94 +330,13 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Invalid JSON' });
   }
 
-  console.log('[webhook] event received:', event.type);
-
   try {
-    switch (event.type) {
-
-      // ── Checkout completed ─────────────────────────────────────────────────
-      case 'checkout.session.completed': {
-        const session    = event.data.object;
-        const userId     = session.metadata?.userId;
-        const customerId = session.customer;
-        const subId      = session.subscription;
-        const email      = session.customer_details?.email || session.customer_email;
-
-        console.log('[webhook] checkout.session.completed — userId:', userId, '| customerId:', customerId, '| subId:', subId);
-
-        const subUpdates = {
-          subscription_status:    'trialing',
-          stripe_customer_id:     customerId,
-          stripe_subscription_id: subId,
-        };
-
-        if (userId) {
-          // Write to both tables
-          await Promise.all([
-            patchProfiles(serviceRoleKey, 'id', userId, subUpdates),
-            upsertParentSub(serviceRoleKey, userId, subUpdates),
-          ]);
-        } else if (email) {
-          // Fallback: look up parent by email in auth.users via profiles
-          console.warn('[webhook] no userId in metadata — falling back to email lookup:', email);
-          await patchProfiles(serviceRoleKey, 'email', email, subUpdates);
-        } else {
-          console.error('[webhook] checkout.session.completed — no userId or email, cannot update DB');
-        }
-        break;
-      }
-
-      // ── Subscription created / updated ─────────────────────────────────────
-      case 'customer.subscription.created':
-      case 'customer.subscription.updated': {
-        const sub        = event.data.object;
-        const customerId = sub.customer;
-        let   status     = 'inactive';
-        if (sub.status === 'active')   status = 'active';
-        if (sub.status === 'trialing') status = 'trialing';
-        if (sub.status === 'past_due') status = 'active';
-
-        const trialEnd = sub.trial_end
-          ? new Date(sub.trial_end * 1000).toISOString()
-          : null;
-
-        console.log('[webhook]', event.type, '— customerId:', customerId, '| status:', status, '| trial_end:', trialEnd);
-
-        const subUpdates = {
-          subscription_status:    status,
-          stripe_subscription_id: sub.id,
-          trial_end:              trialEnd,
-        };
-
-        await Promise.all([
-          patchProfiles(serviceRoleKey, 'stripe_customer_id', customerId, subUpdates),
-          patchParentSub(serviceRoleKey, 'stripe_customer_id', customerId, subUpdates),
-        ]);
-        break;
-      }
-
-      // ── Subscription cancelled ─────────────────────────────────────────────
-      case 'customer.subscription.deleted': {
-        const sub        = event.data.object;
-        const customerId = sub.customer;
-
-        console.log('[webhook] subscription.deleted — customerId:', customerId);
-
-        const subUpdates = { subscription_status: 'inactive', stripe_subscription_id: null };
-
-        await Promise.all([
-          patchProfiles(serviceRoleKey, 'stripe_customer_id', customerId, subUpdates),
-          patchParentSub(serviceRoleKey, 'stripe_customer_id', customerId, subUpdates),
-        ]);
-        break;
-      }
-
-      default:
-        console.log('[webhook] unhandled event type:', event.type);
+    if (event.id && await alreadyProcessed(serviceRoleKey, event.id)) {
+      return res.status(200).json({ received: true, duplicate: true });
     }
-
+    await processStripeEvent(event, serviceRoleKey);
+    if (event.id) await markProcessed(serviceRoleKey, event);
     return res.status(200).json({ received: true });
-
   } catch (err) {
     console.error('[webhook] handler error:', err.message);
     return res.status(500).json({ error: err.message });

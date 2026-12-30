@@ -8,6 +8,8 @@
 ══════════════════════════════════════════════════════ */
 export const config = { maxDuration: 15 };
 
+import { FREE_SPRINT_ALLOWANCE, hasPaidAccess } from '../lib/billing.js';
+
 const SUPABASE_URL = 'https://iutcgogmxhaqgaxkznxu.supabase.co';
 const ALLOWED_ORIGINS = [
   'https://staraitutor.co.uk',
@@ -15,6 +17,34 @@ const ALLOWED_ORIGINS = [
   'https://star-seag-website.vercel.app',
 ];
 const DAILY_CALL_CAP = 200;
+
+async function callerMayMark(userId, serviceKey, childId) {
+  let subRes = await fetch(
+    `${SUPABASE_URL}/rest/v1/parent_subscriptions?parent_id=eq.${userId}&select=subscription_status,past_due_since,updated_at&limit=1`,
+    { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
+  );
+  if (!subRes.ok) {
+    subRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/parent_subscriptions?parent_id=eq.${userId}&select=subscription_status,updated_at&limit=1`,
+      { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
+    );
+  }
+  const subRows = subRes.ok ? await subRes.json() : [];
+  const sub = Array.isArray(subRows) ? subRows[0] : null;
+  if (hasPaidAccess(sub)) return true;
+
+  const targetId = childId || userId;
+  const profileRes = await fetch(
+    `${SUPABASE_URL}/rest/v1/profiles?id=eq.${targetId}&select=id,parent_id,free_sprints_used&limit=1`,
+    { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
+  );
+  const profiles = profileRes.ok ? await profileRes.json() : [];
+  const profile = Array.isArray(profiles) ? profiles[0] : null;
+  if (!profile) return false;
+  if (profile.id !== userId && profile.parent_id !== userId) return false;
+  const used = typeof profile.free_sprints_used === 'number' ? profile.free_sprints_used : 0;
+  return used < FREE_SPRINT_ALLOWANCE;
+}
 
 function applyCors(req, res) {
   const origin = req.headers.origin;
@@ -61,6 +91,12 @@ export default async function handler(req, res) {
 
   const userId = await verifyJwt(req, serviceKey);
   if (!userId) return res.status(401).json({ error: 'Please sign in.' });
+
+  const childId = req.body?.childId || req.body?.child_id || null;
+  const allowed = await callerMayMark(userId, serviceKey, childId);
+  if (!allowed) {
+    return res.status(402).json({ error: 'A subscription is needed to keep marking answers.' });
+  }
 
   const usage = await bumpUsage(userId, serviceKey);
   if (usage > DAILY_CALL_CAP) {

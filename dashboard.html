@@ -328,6 +328,11 @@
     .p-topic-row { display: flex; justify-content: space-between; gap: 8px; font-size: .82rem; font-weight: 800; margin-bottom: 4px; }
     .tag-ok { color: var(--green-dark); }
     .tag-focus { color: var(--orange-dark); }
+    .parent-papers { background: #fff; border: 2px solid var(--cream-border); border-radius: 16px; padding: 14px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .parent-papers-note { font-size: .82rem; color: var(--text-mid); line-height: 1.45; }
+    .kid-papers { display: none; background: #fff; border: 2px solid var(--cream-border); border-radius: 16px; padding: 14px; margin: 16px 0; }
+    .kid-papers.visible { display: block; }
+    .kid-papers a { display: inline-block; margin: 8px 8px 0 0; font-weight: 800; color: var(--orange-dark); }
     .parent-controls { display: flex; flex-direction: column; gap: 10px; }
     .parent-controls select, .parent-controls a, .parent-controls button {
       display: block; width: 100%; text-align: center; text-decoration: none;
@@ -439,6 +444,7 @@
         </div>
         <div class="section-title">Your path</div>
         <div class="path-list" id="path-list"></div>
+        <div class="kid-papers" id="kid-papers"></div>
       </section>
 
       <section class="tab-panel" id="tab-topics">
@@ -509,9 +515,17 @@
       <div class="stat-box"><div class="k">English accuracy</div><div class="v" id="p-english">—</div></div>
     </div>
     <div class="parent-topics" id="parent-topics"></div>
+    <div class="parent-papers" id="parent-papers">
+      <div class="section-title" style="margin-top:0">Full papers</div>
+      <p class="parent-papers-note" id="parent-papers-note">Sit a full mock online, or print a Guardian Supervised Test and enter the results afterwards.</p>
+      <a class="btn-bill" id="link-full-mock" href="mock.html">Full Coached Mock</a>
+      <a class="btn-bill" id="link-print-paper" href="real-life-test.html">Print a practice paper</a>
+      <a class="btn-bill" id="link-enter-results" href="enter-results.html">Enter printed paper results</a>
+    </div>
     <div class="parent-controls">
       <select id="child-switcher" aria-label="Switch child"></select>
       <a class="btn-add" href="add-child.html">+ Add child</a>
+      <button class="btn-bill" id="btn-archive-child" type="button" onclick="archiveSelectedChild()" style="display:none;">Archive this extra child</button>
       <a class="btn-bill" id="btn-upgrade" href="pricing.html">Subscription &amp; upgrade</a>
       <button class="btn-bill" id="btn-manage-sub" type="button" onclick="openPortal()" style="display:none;">Manage subscription</button>
       <div class="comp-note" id="comp-note">Complimentary access — no billing</div>
@@ -595,10 +609,12 @@ async function openPortal() {
     const { data: sessionData } = await sb.auth.getSession();
     const email = sessionData?.session?.user?.email;
     if (!email) throw new Error('Not signed in');
+    const token = sessionData?.session?.access_token;
+    if (!token) throw new Error('Not signed in');
     const res = await fetch('/api/subscription?action=portal', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email }),
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({}),
     });
     const json = await res.json();
     if (!res.ok || !json.url) throw new Error(json.error || 'Could not open portal');
@@ -829,9 +845,9 @@ function renderStars(streak, stars) {
     { id: 'streak_3', ico: '🔥', nm: '3-day streak', ds: 'Practise 3 days running', earned: earnedSet.has('streak_3') || streak >= 3 },
     { id: 'streak_7', ico: '🏅', nm: 'Week of STAR', ds: 'Practise 7 days running', earned: earnedSet.has('streak_7') || streak >= 7 },
     { id: 'accuracy_90', ico: '🎯', nm: '90% accuracy', ds: 'Score 90% or more', earned: earnedSet.has('accuracy_90') || best >= 90 },
-    { id: 'stage_1_clear', ico: '①', nm: 'Stage 1 clear', ds: 'Finish Stage 1', earned: earnedSet.has('stage_1_clear') || stageNow >= 2 },
-    { id: 'stage_2_clear', ico: '②', nm: 'Stage 2 clear', ds: 'Finish Stage 2', earned: earnedSet.has('stage_2_clear') || stageNow >= 3 },
-    { id: 'stage_3_clear', ico: '③', nm: 'Stage 3 clear', ds: 'Finish Stage 3', earned: earnedSet.has('stage_3_clear') || stageNow >= 4 },
+    { id: 'stage_1_clear', ico: '①', nm: 'Stage 1 clear', ds: 'Finish Stage 1', earned: earnedSet.has('stage_1_clear') || stageNow >= 2 || state.sessionsCount >= 3 },
+    { id: 'stage_2_clear', ico: '②', nm: 'Stage 2 clear', ds: 'Finish Stage 2', earned: earnedSet.has('stage_2_clear') || stageNow >= 3 || state.sessionsCount >= 8 },
+    { id: 'stage_3_clear', ico: '③', nm: 'Stage 3 clear', ds: 'Finish Stage 3', earned: earnedSet.has('stage_3_clear') || stageNow >= 4 || state.sessionsCount >= 16 },
     { id: 'stage_4_clear', ico: '🏆', nm: 'Exam Ready', ds: 'Reach Stage 4', earned: earnedSet.has('stage_4_clear') || stageNow >= 4 },
   ];
   document.getElementById('badge-grid').innerHTML = badges.map(b =>
@@ -857,11 +873,16 @@ function renderParent(stageInfo, streak) {
   if (state.sessionsCount === 0) {
     document.getElementById('praise-title').textContent = 'Ready when they are';
     document.getElementById('praise-body').textContent = state.name + ' has not finished a sprint yet. A short first Checkpoint is a lovely place to start.';
-  } else if (best) {
+  } else if (best && best.pct >= 70) {
     document.getElementById('praise-title').textContent = best.name + ' is looking strong';
     document.getElementById('praise-body').textContent =
       'This week, praise ' + state.name + ' for ' + best.name.toLowerCase() +
       ' (' + best.pct + '%). ' + (streak ? 'The ' + streak + '-day streak is worth a mention too.' : 'Showing up for practice is the win.');
+  } else if (best) {
+    document.getElementById('praise-title').textContent = 'Keep going with ' + best.name;
+    document.getElementById('praise-body').textContent =
+      state.name + ' is building ' + best.name.toLowerCase() +
+      ' (' + best.pct + '%). Praise the effort, and keep the next sprint short and focused.';
   } else {
     document.getElementById('praise-title').textContent = 'A sprint is in the books';
     document.getElementById('praise-body').textContent =
@@ -873,14 +894,68 @@ function renderParent(stageInfo, streak) {
     ALL_TOPICS.map(t => {
       const s = stats[t.slug] || { correct: 0, total: 0 };
       const pct = s.total ? Math.round(s.correct / s.total * 100) : 0;
-      const focusNext = focus && t.slug === focus.slug;
-      const status = focusNext ? 'Focus next' : (s.total ? 'On track' : 'Not started');
-      const tagClass = focusNext ? 'tag-focus' : (s.total ? 'tag-ok' : '');
+      const focusNext = focus && t.slug === focus.slug && s.total > 0 && pct < 70;
+      let status = 'Not started';
+      let tagClass = '';
+      if (!s.total) { status = 'Not started'; }
+      else if (pct < 50) { status = 'Needs practice'; tagClass = 'tag-focus'; }
+      else if (pct < 70 || focusNext) { status = 'Focus next'; tagClass = 'tag-focus'; }
+      else { status = 'On track'; tagClass = 'tag-ok'; }
       return `<div class="p-topic"><div class="p-topic-row"><span>${t.name}</span><span class="${tagClass}">${status}</span></div><div class="bar${pct >= 70 ? ' good' : ''}"><span style="width:${pct}%"></span></div></div>`;
     }).join('');
 
   const sel = document.getElementById('child-switcher');
   sel.innerHTML = state.kids.map(k => `<option value="${k.id}"${k.id === state.selectedChildId ? ' selected' : ''}>${k.name || 'Child'} · ${k.year_group || ''}</option>`).join('');
+  const archiveBtn = document.getElementById('btn-archive-child');
+  if (archiveBtn) {
+    const canArchive = state.selectedChildId && state.parentId && state.selectedChildId !== state.parentId;
+    archiveBtn.style.display = canArchive ? 'block' : 'none';
+  }
+  const papersNote = document.getElementById('parent-papers-note');
+  if (papersNote) {
+    papersNote.textContent = state.yearGroup === 'P6'
+      ? 'P6 children can try a full mock with a parent nearby. Printable papers are sat with a parent, then results are entered here.'
+      : 'P7 children can sit a full mock online, or print a Guardian Supervised Test and enter the results afterwards.';
+  }
+  ['link-full-mock', 'link-print-paper', 'link-enter-results'].forEach(id => {
+    const a = document.getElementById(id);
+    if (!a) return;
+    if (!state.subscribed) a.href = 'pricing.html';
+    else if (id === 'link-full-mock') a.href = 'mock.html';
+    else if (id === 'link-print-paper') a.href = 'real-life-test.html?childId=' + encodeURIComponent(state.selectedChildId || '');
+    else a.href = 'enter-results.html';
+  });
+}
+
+async function archiveSelectedChild() {
+  if (!state.selectedChildId || state.selectedChildId === state.parentId) return;
+  if (!confirm('Archive this child? They will leave the family list and the monthly bill will go down.')) return;
+  try {
+    const res = await fetch('/api/child?action=archive', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + state.accessToken },
+      body: JSON.stringify({ childId: state.selectedChildId }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.ok) throw new Error(json.error || 'Could not archive child');
+    const remaining = state.kids.find(k => k.id !== state.selectedChildId);
+    if (remaining) localStorage.setItem('selectedChildId', remaining.id);
+    window.location.href = 'dashboard.html#parent';
+  } catch (err) {
+    showToast(err.message || 'Could not archive child');
+  }
+}
+
+function renderKidPapers() {
+  const el = document.getElementById('kid-papers');
+  if (!el) return;
+  if (!state.subscribed) { el.classList.remove('visible'); el.innerHTML = ''; return; }
+  if (state.yearGroup === 'P7') {
+    el.innerHTML = '<div class="section-title" style="margin-top:0">Full papers</div><p>Ready for a full Transfer Test paper?</p><a href="mock.html">Start Full Coached Mock</a><a href="real-life-test.html">Print a practice paper</a>';
+  } else {
+    el.innerHTML = '<div class="section-title" style="margin-top:0">Full papers</div><p>P6 full papers are best sat with a parent. Ask a parent to open Parent View to print a paper.</p><a href="mock.html">Try a Full Coached Mock</a>';
+  }
+  el.classList.add('visible');
 }
 
 function ensureStarFrame() {
@@ -969,12 +1044,18 @@ document.getElementById('child-switcher').addEventListener('change', function ()
 });
 
 async function loadKids(parentId) {
-  const { data: ownProfile } = await sb.from('profiles').select('id, name, year_group').eq('id', parentId).maybeSingle();
-  const { data: children } = await sb.from('profiles').select('id, name, year_group').eq('parent_id', parentId).order('name', { ascending: true });
-  const linked = children || [];
+  let { data: ownProfile, error: ownErr } = await sb.from('profiles').select('id, name, year_group, archived_at').eq('id', parentId).maybeSingle();
+  let { data: children, error: childErr } = await sb.from('profiles').select('id, name, year_group, archived_at').eq('parent_id', parentId).order('name', { ascending: true });
+  if (ownErr || childErr) {
+    const retryOwn = await sb.from('profiles').select('id, name, year_group').eq('id', parentId).maybeSingle();
+    const retryKids = await sb.from('profiles').select('id, name, year_group').eq('parent_id', parentId).order('name', { ascending: true });
+    ownProfile = retryOwn.data;
+    children = retryKids.data;
+  }
+  const linked = (children || []).filter(c => !c.archived_at);
   const ids = new Set(linked.map(c => c.id));
   state.kids = [
-    ...(ownProfile?.year_group && !ids.has(ownProfile.id) ? [ownProfile] : []),
+    ...(ownProfile?.year_group && !ownProfile.archived_at && !ids.has(ownProfile.id) ? [ownProfile] : []),
     ...linked,
   ];
 }
@@ -1034,7 +1115,7 @@ async function init() {
   const chip = document.getElementById('status-chip');
   if (justPaid) {
     chip.classList.add('visible');
-    chip.textContent = 'Payment successful! Setting up your account…';
+    chip.textContent = 'Setting up your subscription…';
     let activated = false;
     if (sessionId) {
       try {
@@ -1138,9 +1219,11 @@ async function init() {
   renderStars(streak, stars);
   await loadKids(parentId);
   renderParent(stageInfo, streak);
+  renderKidPapers();
 
   const hash = (location.hash || '#path').replace('#', '');
   if (['path','topics','star','stars'].includes(hash)) switchTab(hash);
+  if (hash === 'parent') openParentGate();
 
   document.body.classList.add('dash-ready');
   ensureStarFrame();

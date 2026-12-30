@@ -62,12 +62,18 @@ export default async function handler(req, res) {
   // Verify access: caller is the child, or caller is the parent of the child
   let authorized = childId === callerId;
   if (!authorized) {
-    const ownerRes = await sbGet(
-      `profiles?id=eq.${childId}&parent_id=eq.${callerId}&select=id`,
+    let ownerRes = await sbGet(
+      `profiles?id=eq.${childId}&parent_id=eq.${callerId}&select=id,archived_at`,
       serviceKey
     );
+    if (!ownerRes.ok) {
+      ownerRes = await sbGet(
+        `profiles?id=eq.${childId}&parent_id=eq.${callerId}&select=id`,
+        serviceKey
+      );
+    }
     const ownerRows = ownerRes.ok ? await ownerRes.json() : [];
-    authorized = Array.isArray(ownerRows) && ownerRows.length > 0;
+    authorized = Array.isArray(ownerRows) && ownerRows.length > 0 && !ownerRows[0].archived_at;
   }
   if (!authorized) return res.status(403).json({ ok: false, error: 'Not authorised' });
 
@@ -85,11 +91,22 @@ export default async function handler(req, res) {
       'Range':         '0-0',
     },
   });
-  const sessionsCount = countHeader(totalCountRes);
+  const scoredCountRes = await fetch(
+    `${SUPABASE_URL}/rest/v1/sessions?user_id=eq.${childId}&score=not.is.null&select=id`,
+    {
+      headers: {
+        'apikey':        serviceKey,
+        'Authorization': `Bearer ${serviceKey}`,
+        'Prefer':        'count=exact',
+        'Range':         '0-0',
+      },
+    }
+  );
+  const sessionsCount = countHeader(scoredCountRes.ok ? scoredCountRes : totalCountRes);
 
   // 2. Sessions this week — fetch rows (for count + actual session types)
   const weekRowsRes = await fetch(
-    `${SUPABASE_URL}/rest/v1/sessions?user_id=eq.${childId}&completed_at=gte.${weekStart}&select=session_type,completed_at&order=completed_at.asc&limit=50`,
+    `${SUPABASE_URL}/rest/v1/sessions?user_id=eq.${childId}&score=not.is.null&completed_at=gte.${weekStart}&select=session_type,completed_at&order=completed_at.asc&limit=50`,
     {
       headers: {
         'apikey':        serviceKey,
@@ -103,7 +120,7 @@ export default async function handler(req, res) {
 
   // 2b. Real Life Test count this week (session_type in the schema is 'real_life_test')
   const guardianCountRes = await fetch(
-    `${SUPABASE_URL}/rest/v1/sessions?user_id=eq.${childId}&session_type=eq.real_life_test&completed_at=gte.${weekStart}&select=id`,
+    `${SUPABASE_URL}/rest/v1/guardian_papers?child_id=eq.${childId}&generated_at=gte.${weekStart}&select=id`,
     {
       headers: {
         'apikey':        serviceKey,
@@ -164,7 +181,7 @@ export default async function handler(req, res) {
   if (recentSessions === null) {
     recentSessions = await fetchRecentSessions('session_type,completed_at,score,total_questions') || [];
   }
-  recentSessions = recentSessions.filter(r => r && r.completed_at);
+  recentSessions = recentSessions.filter(r => r && r.completed_at && r.score != null);
 
   const computed = computeProgressSnapshot({
     yearGroup: prof?.year_group || 'P6',

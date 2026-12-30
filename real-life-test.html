@@ -568,7 +568,10 @@ async function generatePaper() {
     // save-paper also returns the answer key (resolved server-side — this page
     // never fetches correct answers).
     const saved = await savePaper(childId, paperData).catch(() => null);
-    if (saved?.paper_code) paperData.paperCode = saved.paper_code;
+    if (!saved?.paper_code) {
+      throw new Error('The paper could not be saved, so it was not printed. Please try again.');
+    }
+    paperData.paperCode = saved.paper_code;
 
     // Merge the server-resolved answers back onto the question objects so the
     // guardian answer key renders (renderPaper reads q.correct_answer/explanation).
@@ -775,7 +778,7 @@ function renderPaper({ practice, english, maths, passage, childName, yearGroup, 
         <div class="ak-header-info">
           <div class="ak-title">Answer Key — ${yearGroup} · ${childName}</div>
           <div class="ak-sub">Generated ${generated} · Keep this page separate from the question paper</div>
-          ${paperCode ? `<div class="ak-sub" style="margin-top:6px;">Paper code: <strong style="font-family:monospace;letter-spacing:.06em;">${paperCode}</strong> · Enter results at staraitutor.co.uk/enter-results</div>` : ''}
+          ${paperCode ? `<div class="ak-sub" style="margin-top:6px;">Paper code: <strong style="font-family:monospace;letter-spacing:.06em;">${paperCode}</strong> · Enter results at staraitutor.co.uk/enter-results.html</div>` : ''}
         </div>
         ${paperCode ? `<div class="ak-qr-block"><div id="ak-qr-canvas"></div><div class="ak-code-text">${paperCode}</div></div>` : ''}
       </div>

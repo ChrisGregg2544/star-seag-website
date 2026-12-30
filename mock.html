@@ -315,7 +315,8 @@
   </a>
   <div class="nav-right">
     <span id="nav-section-label" style="font-size:.72rem;color:rgba(255,255,255,.85);font-weight:700;letter-spacing:.04em;text-transform:uppercase;"></span>
-    <a class="nav-btn nav-ghost" href="dashboard.html" id="nav-exit">✕ Exit</a>
+    <a class="nav-btn nav-ghost" href="dashboard.html" id="nav-exit" onclick="return pauseMock(event)">✕ Pause / Exit</a>
+    <span id="exam-timer" style="display:none;font-size:.75rem;font-weight:800;color:#fff;"></span>
     <button class="nav-btn nav-signout" onclick="signOut()">Sign Out</button>
   </div>
 </nav>
@@ -362,6 +363,10 @@
     <button class="brief-start-btn" style="background:#1CB0F6;box-shadow:0 5px 0 #0F9FE0;margin-bottom:12px;" onclick="startMock('maths')">📐 Start with Maths First</button>
     <button class="brief-skip-btn" onclick="startMock('english', true)">Skip Practice Section → Go straight to main test</button>
     <div class="brief-skip-warning">⚠️ Not recommended — in the real exam you can't skip the warm-up questions</div>
+    <label style="display:flex;align-items:flex-start;gap:10px;margin-top:16px;text-align:left;font-size:.85rem;color:var(--text-dark);">
+      <input type="checkbox" id="use-exam-timer" style="margin-top:3px;">
+      <span><strong>Optional exam timer</strong> — 60 minutes for the main test, matching the SEAG paper timing used in this mock. The warm-up is untimed.</span>
+    </label>
   </div>
 </div>
 
@@ -621,6 +626,11 @@ let currentSection = 'practice'; // 'practice' | 'english' | 'maths'
 let currentIdx     = 0;
 let answers        = {};
 let skipPractice   = false;
+let examTimerOn    = false;
+let examTimerEnds  = null;
+let examTimerTick  = null;
+const EXAM_TIMER_MS = 60 * 60 * 1000;
+function mockStorageKey() { return 'star_mock_inprogress_' + (userId || 'unknown'); }
 let answered       = false;
 let selectedMC     = null;
 let hintVisible    = false;
@@ -684,19 +694,24 @@ async function init() {
   document.getElementById('brief-title').textContent = `Full Coached Mock — ${name}`;
 
   // Check for saved mock in progress
-  const saved = localStorage.getItem('star_mock_inprogress');
+  const saved = localStorage.getItem(mockStorageKey()) || localStorage.getItem('star_mock_inprogress');
   if (saved) {
     try {
       const s = JSON.parse(saved);
-      if (s.userId === userId && s.questions && s.questions.length > 0 && s.version === 2) {
+      const hasQs = (s.practice && s.practice.length) || (s.questions && s.questions.length > 0);
+      if (s.userId === userId && hasQs && (s.version === 2 || s.version === 3)) {
         if (confirm('You have a mock in progress! Continue where you left off?')) {
           resumeMock(s);
           return;
         } else {
+          localStorage.removeItem(mockStorageKey());
           localStorage.removeItem('star_mock_inprogress');
         }
       }
-    } catch(e) { localStorage.removeItem('star_mock_inprogress'); }
+    } catch(e) {
+      localStorage.removeItem(mockStorageKey());
+      localStorage.removeItem('star_mock_inprogress');
+    }
   }
 
   showScreen('briefing');
@@ -916,8 +931,9 @@ async function fetchSection(sectionMode, count, attempt = 0) {
 async function startMock(order, skip) {
   skipPractice = skip || false;
   startOrder   = order || 'english';
+  examTimerOn  = !!document.getElementById('use-exam-timer')?.checked;
+  examTimerEnds = null;
   showScreen('loading');
-  document.getElementById('nav-exit').style.display = 'none';
   startTips('loading-tip', TIPS_GENERAL);
 
   try {
@@ -958,6 +974,10 @@ async function startMock(order, skip) {
         if (!englishFetchPromise) englishFetchPromise = fetchSection('mock_english', 28);
       }
       currentIdx = 0;
+      ALL_QUESTIONS = startOrder === 'english'
+        ? [...PRACTICE_QS, ...ENGLISH_QS]
+        : [...PRACTICE_QS, ...MATHS_QS];
+      startExamTimerIfNeeded();
     } else {
       currentSection = 'practice';
       currentIdx     = 0;
@@ -973,7 +993,6 @@ async function startMock(order, skip) {
     console.error('Mock generation error:', err.message);
     showScreen('briefing');
     alert('STAR had trouble generating questions — please try again. (' + err.message + ')');
-    document.getElementById('nav-exit').style.display = '';
   }
 }
 
@@ -981,17 +1000,41 @@ async function startMock(order, skip) {
    RESUME SAVED MOCK
 ════════════════════════════════════════ */
 function resumeMock(saved) {
-  ALL_QUESTIONS  = saved.questions;
-  PRACTICE_QS    = ALL_QUESTIONS.slice(0, 10);
-  ENGLISH_QS     = ALL_QUESTIONS.slice(10, 38);
-  MATHS_QS       = ALL_QUESTIONS.slice(38, 66);
-  answers        = saved.answers || {};
-  currentSection = saved.currentSection || 'practice';
-  currentIdx     = saved.currentIdx || 0;
-  skipPractice   = saved.skipPractice || false;
   startOrder     = saved.startOrder || 'english';
+  skipPractice   = saved.skipPractice || false;
+  if (saved.version === 3) {
+    PRACTICE_QS = saved.practice || [];
+    ENGLISH_QS  = saved.english || [];
+    MATHS_QS    = saved.maths || [];
+  } else {
+    ALL_QUESTIONS = saved.questions || [];
+    PRACTICE_QS   = ALL_QUESTIONS.slice(0, 10);
+    if (startOrder === 'maths' && ALL_QUESTIONS.length > 10 && ALL_QUESTIONS.length <= 38) {
+      MATHS_QS = ALL_QUESTIONS.slice(10);
+      ENGLISH_QS = [];
+    } else if (skipPractice && ALL_QUESTIONS.length <= 10) {
+      ENGLISH_QS = [];
+      MATHS_QS = [];
+    } else {
+      ENGLISH_QS = ALL_QUESTIONS.slice(10, 38);
+      MATHS_QS   = ALL_QUESTIONS.slice(38, 66);
+    }
+  }
+  ALL_QUESTIONS  = [...PRACTICE_QS, ...ENGLISH_QS, ...MATHS_QS];
+  answers        = saved.answers || {};
+  currentSection = saved.currentSection || (skipPractice ? startOrder : 'practice');
+  currentIdx     = saved.currentIdx || 0;
   mockStartTime  = saved.mockStartTime || Date.now();
-  document.getElementById('nav-exit').style.display = 'none';
+  examTimerOn    = !!saved.examTimerOn;
+  examTimerEnds  = saved.examTimerEnds || null;
+  if (examTimerOn && examTimerEnds) startExamTimerIfNeeded(true);
+  const currentQs = currentSection === 'practice' ? PRACTICE_QS : currentSection === 'maths' ? MATHS_QS : ENGLISH_QS;
+  if (!currentQs.length) {
+    alert('This saved mock is incomplete. Please start again.');
+    localStorage.removeItem(mockStorageKey());
+    showScreen('briefing');
+    return;
+  }
   showScreen('question');
   renderQuestion();
 }
@@ -1000,11 +1043,48 @@ function resumeMock(saved) {
    SAVE PROGRESS
 ════════════════════════════════════════ */
 function saveMockProgress() {
-  localStorage.setItem('star_mock_inprogress', JSON.stringify({
-    version: 2,
-    userId, questions: ALL_QUESTIONS, answers,
-    currentSection, currentIdx, skipPractice, startOrder, mockStartTime
-  }));
+  const payload = JSON.stringify({
+    version: 3,
+    userId,
+    practice: PRACTICE_QS,
+    english: ENGLISH_QS,
+    maths: MATHS_QS,
+    questions: [...PRACTICE_QS, ...ENGLISH_QS, ...MATHS_QS],
+    answers, currentSection, currentIdx, skipPractice, startOrder, mockStartTime,
+    examTimerOn, examTimerEnds
+  });
+  localStorage.setItem(mockStorageKey(), payload);
+}
+
+function pauseMock(ev) {
+  if (ev) ev.preventDefault();
+  saveMockProgress();
+  if (confirm('Pause this mock? Your progress is saved on this device and you can resume later.')) {
+    window.location.href = 'dashboard.html';
+  }
+  return false;
+}
+
+function startExamTimerIfNeeded(resume) {
+  const el = document.getElementById('exam-timer');
+  if (!examTimerOn) { if (el) el.style.display = 'none'; return; }
+  if (!resume || !examTimerEnds) examTimerEnds = Date.now() + EXAM_TIMER_MS;
+  if (el) el.style.display = '';
+  if (examTimerTick) clearInterval(examTimerTick);
+  const tick = () => {
+    const left = Math.max(0, examTimerEnds - Date.now());
+    const m = Math.floor(left / 60000);
+    const s = Math.floor((left % 60000) / 1000);
+    if (el) el.textContent = m + ':' + String(s).padStart(2, '0');
+    if (left <= 0) {
+      clearInterval(examTimerTick);
+      examTimerTick = null;
+      alert('Time is up — the main test is 60 minutes.');
+      completeMock();
+    }
+  };
+  tick();
+  examTimerTick = setInterval(tick, 1000);
 }
 
 /* ════════════════════════════════════════
@@ -1254,7 +1334,7 @@ async function postVerify(url, body) {
       resp = await fetch(url, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': `Bearer ${token}` } : {}) },
-        body:    JSON.stringify(body),
+        body:    JSON.stringify({ ...body, childId: userId || localStorage.getItem('selectedChildId') || undefined }),
         signal:  AbortSignal.timeout(15000),
       });
     } catch (netErr) {
@@ -1470,6 +1550,7 @@ async function startMainTest() {
     stopTips();
     currentSection = firstSection;
     currentIdx     = 0;
+    startExamTimerIfNeeded();
     saveMockProgress();
     showScreen('question');
     renderQuestion();
@@ -1543,8 +1624,7 @@ async function startEnglishTest() {
    COMPLETE MOCK
 ════════════════════════════════════════ */
 async function completeMock() {
-  localStorage.removeItem('star_mock_inprogress');
-  document.getElementById('nav-exit').style.display = '';
+  if (examTimerTick) { clearInterval(examTimerTick); examTimerTick = null; }
 
   // Scores from both main sections
   const englishAnswers = {};
@@ -1576,7 +1656,11 @@ async function completeMock() {
   buildWrongAnswers();
   showScreen('results');
 
-  await saveMockToSupabase(totalCorrect, totalQ, englishCorrect, mathsCorrect, pct);
+  const savedOk = await saveMockToSupabase(totalCorrect, totalQ, englishCorrect, mathsCorrect, pct);
+  if (savedOk) {
+    localStorage.removeItem(mockStorageKey());
+    localStorage.removeItem('star_mock_inprogress');
+  }
 }
 
 /* ════════════════════════════════════════
@@ -1679,78 +1763,59 @@ function showRetryResults() {
    SAVE TO SUPABASE
 ════════════════════════════════════════ */
 async function saveMockToSupabase(totalCorrect, totalQ, englishCorrect, mathsCorrect, pct) {
-  if (!userId) return;
+  if (!userId) return false;
   try {
-    const timeTaken = mockStartTime ? Math.round((Date.now() - mockStartTime) / 1000) : null;
+    const { data: authData } = await sb.auth.getSession();
+    const token = authData?.session?.access_token;
+    if (!token) throw new Error('Please sign in again to save this mock.');
 
-    const { data: sessionData, error } = await sb.from('sessions').insert({
-      user_id:         userId,
-      session_type:    'full_mock',
-      track:           userYear,
-      score:           totalCorrect,
-      total_questions: totalQ,
-      english_score:   englishCorrect,
-      maths_score:     mathsCorrect,
-      time_taken_secs: timeTaken,
-    }).select().single();
-
-    if (error) { console.error('Supabase save error:', error.message); return; }
-
-    if (sessionData?.id) {
-      const englishResults = ENGLISH_QS.map((q, i) => ({
-        session_id:    sessionData.id,
-        user_id:       userId,
-        question_id:   q._id,
-        topic:         q.topic,
-        question_type: 'english',
-        correct:       answers[10 + i] === 'correct'
-      }));
-      const mathsResults = MATHS_QS.map((q, i) => ({
-        session_id:    sessionData.id,
-        user_id:       userId,
-        question_id:   q._id,
-        topic:         q.topic,
-        question_type: 'maths',
-        correct:       answers[38 + i] === 'correct'
-      }));
-      await sb.from('question_results').insert([...englishResults, ...mathsResults]);
-
-      const seenAt  = new Date().toISOString();
-      const history = [...ENGLISH_QS, ...MATHS_QS].map(q => ({
-        student_id:  userId,
-        question_id: q._id,
-        user_id:     mockAuthUserId,
-        seen_at:     seenAt,
-      }));
-      await sb.from('student_question_history').insert(history);
-    }
-
+    const questionResults = [
+      ...ENGLISH_QS.map((q, i) => ({
+        question_id: q._id, topic: q.topic, question_type: 'english',
+        correct: answers[10 + i] === 'correct',
+      })),
+      ...MATHS_QS.map((q, i) => ({
+        question_id: q._id, topic: q.topic, question_type: 'maths',
+        correct: answers[38 + i] === 'correct',
+      })),
+    ];
     const topicStats = {};
-    [...ENGLISH_QS.map((q, i) => ({ topic: q.topic, correct: answers[10 + i] === 'correct' })),
-     ...MATHS_QS.map((q, i)   => ({ topic: q.topic, correct: answers[38 + i] === 'correct' }))]
-      .forEach(({ topic, correct }) => {
-        if (!topicStats[topic]) topicStats[topic] = { correct: 0, total: 0 };
-        topicStats[topic].total++;
-        if (correct) topicStats[topic].correct++;
-      });
-    const topicsToReview = Object.entries(topicStats)
+    questionResults.forEach(({ topic, correct }) => {
+      if (!topicStats[topic]) topicStats[topic] = { correct: 0, total: 0 };
+      topicStats[topic].total++;
+      if (correct) topicStats[topic].correct++;
+    });
+    const missedTopics = Object.entries(topicStats)
       .filter(([, s]) => s.correct / s.total < 0.6)
       .map(([topic]) => topic);
 
-    await sb.from('progress_summary').upsert({
-      user_id:          userId,
-      last_score:       totalCorrect,
-      last_total:       totalQ,
-      topics_to_review: topicsToReview,
-      last_session_at:  new Date().toISOString(),
-      updated_at:       new Date().toISOString()
-    }, { onConflict: 'user_id' });
+    const res = await fetch('/api/save-session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({
+        childId: userId,
+        session: {
+          session_type: 'full_mock',
+          track: userYear,
+          score: totalCorrect,
+          total_questions: totalQ,
+          english_score: englishCorrect,
+          maths_score: mathsCorrect,
+        },
+        questionResults,
+        missedTopics,
+      }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) throw new Error(json.error || 'Could not save mock results');
 
     localStorage.setItem('star_last_score', pct);
     localStorage.setItem('star_last_track', userYear);
-
+    return true;
   } catch(err) {
     console.error('Save error:', err.message);
+    alert('Your score is shown above, but STAR could not save this mock. Please stay on this page and try again, or contact support. (' + err.message + ')');
+    return false;
   }
 }
 
