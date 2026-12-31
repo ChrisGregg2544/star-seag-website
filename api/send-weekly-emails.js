@@ -17,6 +17,7 @@ import {
   sprintsUntilCheckpoint,
   stageNames,
 } from '../lib/progress.js';
+import { listBillableChildren } from '../lib/billing.js';
 
 export const config = { maxDuration: 60 };
 
@@ -515,11 +516,24 @@ export default async function handler(req, res) {
   const parentIds = subs.map(s => s.parent_id).join(',');
 
   const [parentsRes, childrenRes] = await Promise.all([
-    sbGet(`profiles?id=in.(${parentIds})&select=id,name,parent_name,parent_email`, serviceKey),
-    sbGet(`profiles?parent_id=in.(${parentIds})&select=id,name,year_group,parent_id`, serviceKey),
+    sbGet(`profiles?id=in.(${parentIds})&select=id,name,year_group,parent_id,parent_name,parent_email,archived_at`, serviceKey),
+    sbGet(`profiles?parent_id=in.(${parentIds})&select=id,name,year_group,parent_id,archived_at`, serviceKey),
   ]);
-  const parents = parentsRes.rows;
-  const allChildren = childrenRes.rows;
+  let parents = parentsRes.rows;
+  let linkedChildren = childrenRes.rows;
+  if (!parentsRes.ok || !childrenRes.ok) {
+    const [parentsFallback, childrenFallback] = await Promise.all([
+      sbGet(`profiles?id=in.(${parentIds})&select=id,name,year_group,parent_id,parent_name,parent_email`, serviceKey),
+      sbGet(`profiles?parent_id=in.(${parentIds})&select=id,name,year_group,parent_id`, serviceKey),
+    ]);
+    parents = parentsFallback.rows;
+    linkedChildren = childrenFallback.rows;
+  }
+  const familyProfiles = [...parents, ...linkedChildren];
+  const allChildren = [];
+  for (const sub of subs) {
+    allChildren.push(...listBillableChildren(sub.parent_id, familyProfiles));
+  }
 
   const childIds = allChildren.map(c => c.id);
   if (childIds.length === 0) {
@@ -569,9 +583,8 @@ export default async function handler(req, res) {
 
   const parentMap       = Object.fromEntries(parents.map(p => [p.id, p]));
   const childrenByParent = {};
-  for (const child of allChildren) {
-    if (!childrenByParent[child.parent_id]) childrenByParent[child.parent_id] = [];
-    childrenByParent[child.parent_id].push(child);
+  for (const sub of subs) {
+    childrenByParent[sub.parent_id] = listBillableChildren(sub.parent_id, familyProfiles);
   }
 
   let sent = 0, skipped = 0;

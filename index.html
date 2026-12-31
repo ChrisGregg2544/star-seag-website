@@ -286,8 +286,8 @@
       <div class="step">
         <div class="step-num">1</div>
         <div class="step-icon">🎯</div>
-        <div class="step-title">Take 3 Mini Mocks</div>
-        <p class="step-desc">STAR assesses your child's strengths and weak spots across every SEAG topic — no guesswork.</p>
+        <div class="step-title">Try 2 free Mini Mocks, then 3 free sessions</div>
+        <p class="step-desc">Guests can try 2 Mini Mocks with no card. After sign-up, 3 free sessions map strengths and weak spots across every SEAG topic.</p>
       </div>
       <div class="step">
         <div class="step-num">2</div>
@@ -312,16 +312,16 @@
     <h2 class="section-heading">Simple, family-friendly pricing</h2>
   </div>
   <div class="pricing-card">
-    <div class="pricing-trial-badge">✅ 7-day free trial · Cancel anytime</div>
+    <div class="pricing-trial-badge" id="index-trial-badge">✅ 7-day free trial · Cancel anytime</div>
     <div class="price-amount">£14.99</div>
     <div class="price-period">/month</div>
     <p class="price-label">First child</p>
     <p class="price-extra">+ £10/month for each additional child</p>
     <div class="pricing-divider"></div>
     <ul class="pricing-features">
-      <li>Full mock exams matching the real SEAG format</li>
+      <li><a href="login.html">Full mock exams</a> matching the real SEAG format</li>
       <li>Topic sprints and a personalised study plan</li>
-      <li>Guardian Supervised Test — printable practice papers</li>
+      <li><a href="login.html">Guardian Supervised Test</a> — printable practice papers</li>
       <li>AI written-answer marking with instant feedback</li>
       <li>Parent dashboard with per-child progress insights</li>
       <li>1,000+ SEAG-style questions across all P6 and P7 topics</li>
@@ -345,5 +345,12 @@
   </p>
 </footer>
 
+<script>
+  fetch('/api/subscription?action=config').then(r => r.json()).then(cfg => {
+    const days = Number(cfg && cfg.trialDays) || 7;
+    const el = document.getElementById('index-trial-badge');
+    if (el) el.textContent = '✅ ' + days + '-day free trial · Cancel anytime';
+  }).catch(function () {});
+</script>
 </body>
 </html>

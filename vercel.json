@@ -4,5 +4,8 @@
       "path": "/api/send-weekly-emails",
       "schedule": "0 18 * * 0"
     }
+  ],
+  "rewrites": [
+    { "source": "/enter-results", "destination": "/enter-results.html" }
   ]
 }

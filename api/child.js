@@ -4,11 +4,19 @@
 
      POST ?action=add              — create child profile + update Stripe billing
      POST ?action=edit             — update child name / year_group / exam_year
+     POST ?action=archive          — archive a linked child and reduce the bill
      POST ?action=get-parent-stats — sessions + progress for parent's children
 ══════════════════════════════════════════════════════ */
 export const config = { maxDuration: 15 };
 
 import { normalizeQuestionResults } from '../lib/progress.js';
+import { calcExamYear, hasPaidAccess, monthlyAmountPence, formatGbpFromPence } from '../lib/billing.js';
+import {
+  fetchFamilyProfiles,
+  fetchParentSubscription,
+  updateStripeSubscriptionAmount,
+  upsertChildrenCount,
+} from '../lib/family.js';
 
 const SUPABASE_URL = 'https://iutcgogmxhaqgaxkznxu.supabase.co';
 
@@ -25,17 +33,6 @@ function sbFetch(path, method, body, serviceKey, extraHeaders = {}) {
   });
 }
 
-function stripeFetch(path, params, stripeKey) {
-  return fetch(`https://api.stripe.com/v1/${path}`, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${stripeKey}`,
-      'Content-Type':  'application/x-www-form-urlencoded',
-    },
-    body: params.toString(),
-  });
-}
-
 async function verifyJwt(jwt, serviceKey) {
   const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
     headers: { 'apikey': serviceKey, 'Authorization': `Bearer ${jwt}` },
@@ -45,21 +42,61 @@ async function verifyJwt(jwt, serviceKey) {
   return id || null;
 }
 
-// ── action=add ────────────────────────────────────────────────────────────────
+async function syncBillingAfterCountChange({ serviceKey, stripeKey, parentId, childCount }) {
+  const amountPence = monthlyAmountPence(Math.max(1, childCount));
+  const monthlyGbp = formatGbpFromPence(amountPence);
+  const sub = await fetchParentSubscription(sbFetch, serviceKey, parentId);
+  const subscribed = hasPaidAccess(sub);
+  const stripeSubId = subscribed ? (sub?.stripe_subscription_id || null) : null;
+
+  if (stripeSubId) {
+    if (!stripeKey) {
+      const err = new Error('Payment configuration error');
+      err.status = 500;
+      throw err;
+    }
+    await updateStripeSubscriptionAmount({
+      stripeKey,
+      subscriptionId: stripeSubId,
+      amountPence,
+    });
+  }
+
+  const counted = await upsertChildrenCount(sbFetch, serviceKey, parentId, Math.max(1, childCount));
+  if (!counted) {
+    console.error('[child] children_count upsert failed for', parentId);
+  }
+
+  return { monthlyGbp, amountPence, billed: !!stripeSubId, subscribed };
+}
+
 async function handleAdd(req, res, serviceKey, callerId) {
   const stripeKey = process.env.STRIPE_SECRET_KEY;
-
-  const { name, year_group } = req.body || {};
-  const trimmedName = (name || '').trim().slice(0, 64);
+  const body = req.body || {};
+  if (typeof body.name !== 'string') {
+    return res.status(400).json({ ok: false, error: 'Name is required' });
+  }
+  const trimmedName = body.name.trim().slice(0, 64);
+  const year_group = body.year_group;
   if (!trimmedName) return res.status(400).json({ ok: false, error: 'Name is required' });
   if (!['P6', 'P7'].includes(year_group)) {
     return res.status(400).json({ ok: false, error: 'year_group must be P6 or P7' });
   }
 
-  // Auto-calculate exam_year — SEAG Paper 2 is Nov 22
-  const _now      = new Date();
-  const _cutoff   = new Date(_now.getFullYear(), 10, 22);
-  const exam_year = _now > _cutoff ? _now.getFullYear() + 1 : _now.getFullYear();
+  let sub;
+  try {
+    sub = await fetchParentSubscription(sbFetch, serviceKey, callerId);
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Could not check subscription' });
+  }
+  if (!hasPaidAccess(sub)) {
+    return res.status(402).json({
+      ok: false,
+      error: 'Adding a child requires an active subscription or trial. Start a subscription first, then add the extra child.',
+    });
+  }
+
+  const exam_year = calcExamYear(year_group);
 
   const insertRes = await sbFetch('profiles', 'POST', {
     parent_id:         callerId,
@@ -69,7 +106,7 @@ async function handleAdd(req, res, serviceKey, callerId) {
     onboarded:         true,
     free_sprints_used: 0,
     updated_at:        new Date().toISOString(),
-  }, serviceKey, { 'Prefer': 'return=representation' });
+  }, serviceKey, { Prefer: 'return=representation' });
 
   if (!insertRes.ok) {
     const text = await insertRes.text();
@@ -77,93 +114,118 @@ async function handleAdd(req, res, serviceKey, callerId) {
     return res.status(500).json({ ok: false, error: 'Failed to create child profile' });
   }
   const [child] = await insertRes.json();
-  console.log(`[child/add] ✅ child ${child.id} created for parent ${callerId}`);
 
-  // Count all children for this parent (after insert)
-  const countRes   = await sbFetch(`profiles?parent_id=eq.${callerId}&select=id`, 'GET', undefined, serviceKey);
-  const childRows  = countRes.ok ? await countRes.json() : [];
-  const childCount = Array.isArray(childRows) ? childRows.length : 1;
-
-  // £14.99 first child + £10 each additional (must match subscription checkout)
-  const newAmountPence = 1499 + Math.max(0, childCount - 1) * 1000;
-  const newMonthlyGbp  = (newAmountPence / 100).toFixed(2);
-  console.log(`[child/add] childCount:${childCount} → £${newMonthlyGbp}/month`);
-
-  // Update Stripe subscription (non-fatal)
-  if (stripeKey && childCount > 1) {
-    try {
-      const parentProfileRes = await sbFetch(
-        `profiles?id=eq.${callerId}&select=stripe_subscription_id`, 'GET', undefined, serviceKey
-      );
-      const [parentProfile] = parentProfileRes.ok ? await parentProfileRes.json() : [];
-      let stripeSubId = parentProfile?.stripe_subscription_id || null;
-
-      if (!stripeSubId) {
-        const parentSubRes = await sbFetch(
-          `parent_subscriptions?parent_id=eq.${callerId}&select=stripe_subscription_id,subscription_status`,
-          'GET', undefined, serviceKey
-        );
-        const [parentSub] = parentSubRes.ok ? await parentSubRes.json() : [];
-        const subStatus   = parentSub?.subscription_status;
-        if (subStatus === 'active' || subStatus === 'trialing') {
-          stripeSubId = parentSub?.stripe_subscription_id || null;
-        } else {
-          console.log(`[child/add] subscription_status='${subStatus || 'none'}' — skipping billing update`);
-        }
-      }
-
-      if (stripeSubId) {
-        const subRes = await fetch(`https://api.stripe.com/v1/subscriptions/${stripeSubId}`, {
-          headers: { 'Authorization': `Bearer ${stripeKey}` },
-        });
-        const sub = subRes.ok ? await subRes.json() : null;
-        if (sub?.items?.data?.length > 0) {
-          const item          = sub.items.data[0];
-          const currentAmount = item.price.unit_amount;
-          const productId     = item.price.product;
-          if (currentAmount !== newAmountPence) {
-            const params = new URLSearchParams();
-            params.append('items[0][id]',                              item.id);
-            params.append('items[0][price_data][currency]',            'gbp');
-            params.append('items[0][price_data][product]',             productId);
-            params.append('items[0][price_data][recurring][interval]', 'month');
-            params.append('items[0][price_data][unit_amount]',         String(newAmountPence));
-            params.append('proration_behavior',                        'none');
-            const updateRes = await stripeFetch(`subscriptions/${stripeSubId}`, params, stripeKey);
-            const updated   = await updateRes.json();
-            if (!updateRes.ok) console.error('[child/add] Stripe update error:', updated.error?.message);
-            else console.log(`[child/add] Stripe updated → £${newMonthlyGbp}/month`);
-          }
-        }
-      }
-    } catch (err) {
-      console.error('[child/add] Stripe update failed (non-fatal):', err.message);
-    }
-  }
-
-  // Update parent_subscriptions.children_count
+  let family;
   try {
-    const upsertRes = await sbFetch(
-      'parent_subscriptions', 'POST',
-      { parent_id: callerId, children_count: childCount },
-      serviceKey,
-      { 'Prefer': 'resolution=merge-duplicates,return=minimal', 'on_conflict': 'parent_id' }
-    );
-    if (!upsertRes.ok) {
-      const text = await upsertRes.text();
-      console.error('[child/add] children_count upsert error:', text.slice(0, 200));
-    }
+    family = await fetchFamilyProfiles(sbFetch, serviceKey, callerId);
   } catch (err) {
-    console.error('[child/add] children_count update failed (non-fatal):', err.message);
+    await sbFetch(`profiles?id=eq.${child.id}`, 'DELETE', undefined, serviceKey, { Prefer: 'return=minimal' });
+    return res.status(500).json({ ok: false, error: 'Child could not be counted for billing. Please try again.' });
   }
 
-  return res.status(200).json({ ok: true, childId: child.id, name: child.name, childCount, newMonthlyGbp });
+  const childCount = Math.max(1, family.childCount);
+  try {
+    const billing = await syncBillingAfterCountChange({
+      serviceKey, stripeKey, parentId: callerId, childCount,
+    });
+    console.log(`[child/add] child ${child.id} created for parent ${callerId} → £${billing.monthlyGbp}/month`);
+    return res.status(200).json({
+      ok: true,
+      childId: child.id,
+      name: child.name,
+      childCount,
+      newMonthlyGbp: billing.monthlyGbp,
+      billed: billing.billed,
+    });
+  } catch (err) {
+    console.error('[child/add] billing update failed, rolling back child:', err.message);
+    await sbFetch(`profiles?id=eq.${child.id}`, 'DELETE', undefined, serviceKey, { Prefer: 'return=minimal' });
+    return res.status(502).json({
+      ok: false,
+      error: 'The child was not added because the subscription price could not be updated. Please try again or contact support.',
+    });
+  }
 }
 
-// ── action=edit ───────────────────────────────────────────────────────────────
+async function handleArchive(req, res, serviceKey, callerId) {
+  const stripeKey = process.env.STRIPE_SECRET_KEY;
+  const childId = req.body?.childId;
+  if (!childId) return res.status(400).json({ ok: false, error: 'childId is required' });
+  if (childId === callerId) {
+    return res.status(400).json({
+      ok: false,
+      error: 'The original child on this account cannot be archived. Cancel the subscription if you no longer need STAR.',
+    });
+  }
+
+  const ownerRes = await sbFetch(
+    `profiles?id=eq.${childId}&parent_id=eq.${callerId}&select=id,name,archived_at`,
+    'GET', undefined, serviceKey
+  );
+  if (!ownerRes.ok) {
+    const txt = await ownerRes.text();
+    if (/archived_at|column|schema cache/i.test(txt)) {
+      return res.status(503).json({
+        ok: false,
+        error: 'Archiving is not available until the billing migration has been applied.',
+      });
+    }
+    return res.status(500).json({ ok: false, error: 'Could not load child profile' });
+  }
+  const ownerRows = await ownerRes.json();
+  if (!Array.isArray(ownerRows) || !ownerRows.length) {
+    return res.status(403).json({ ok: false, error: 'Not authorised for this child' });
+  }
+  if (ownerRows[0].archived_at) {
+    return res.status(200).json({ ok: true, alreadyArchived: true, childId });
+  }
+
+  const patchRes = await sbFetch(
+    `profiles?id=eq.${childId}`,
+    'PATCH',
+    { archived_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+    serviceKey,
+    { Prefer: 'return=representation' }
+  );
+  if (!patchRes.ok) {
+    const text = await patchRes.text();
+    console.error('[child/archive] patch error:', text.slice(0, 200));
+    return res.status(500).json({ ok: false, error: 'Failed to archive child' });
+  }
+
+  let family;
+  try {
+    family = await fetchFamilyProfiles(sbFetch, serviceKey, callerId);
+  } catch (err) {
+    await sbFetch(`profiles?id=eq.${childId}`, 'PATCH', { archived_at: null }, serviceKey, { Prefer: 'return=minimal' });
+    return res.status(500).json({ ok: false, error: 'Could not recount children after archive' });
+  }
+
+  const childCount = Math.max(1, family.childCount);
+  try {
+    const billing = await syncBillingAfterCountChange({
+      serviceKey, stripeKey, parentId: callerId, childCount,
+    });
+    return res.status(200).json({
+      ok: true,
+      childId,
+      childCount,
+      newMonthlyGbp: billing.monthlyGbp,
+    });
+  } catch (err) {
+    console.error('[child/archive] billing update failed, restoring child:', err.message);
+    await sbFetch(`profiles?id=eq.${childId}`, 'PATCH', { archived_at: null }, serviceKey, { Prefer: 'return=minimal' });
+    return res.status(502).json({
+      ok: false,
+      error: 'The child was not archived because the subscription price could not be updated.',
+    });
+  }
+}
+
 async function handleEdit(req, res, serviceKey, callerId) {
   const { childId, name, year_group, exam_year } = req.body || {};
-  const trimmedName = (name || '').trim().slice(0, 64);
+  if (typeof name !== 'string') return res.status(400).json({ ok: false, error: 'Name is required' });
+  const trimmedName = name.trim().slice(0, 64);
   if (!childId)     return res.status(400).json({ ok: false, error: 'childId is required' });
   if (!trimmedName) return res.status(400).json({ ok: false, error: 'Name is required' });
   if (!['P6', 'P7'].includes(year_group)) return res.status(400).json({ ok: false, error: 'year_group must be P6 or P7' });
@@ -173,7 +235,6 @@ async function handleEdit(req, res, serviceKey, callerId) {
     return res.status(400).json({ ok: false, error: 'Invalid exam year' });
   }
 
-  // Verify caller is the child or the parent of the child
   let authorized = childId === callerId;
   if (!authorized) {
     const ownerRes  = await sbFetch(`profiles?id=eq.${childId}&parent_id=eq.${callerId}&select=id`, 'GET', undefined, serviceKey);
@@ -185,7 +246,7 @@ async function handleEdit(req, res, serviceKey, callerId) {
   const patchRes = await sbFetch(
     `profiles?id=eq.${childId}`, 'PATCH',
     { name: trimmedName, year_group, exam_year: examYearInt, updated_at: new Date().toISOString() },
-    serviceKey, { 'Prefer': 'return=representation' }
+    serviceKey, { Prefer: 'return=representation' }
   );
 
   if (!patchRes.ok) {
@@ -196,23 +257,24 @@ async function handleEdit(req, res, serviceKey, callerId) {
 
   const rows  = await patchRes.json();
   const child = Array.isArray(rows) ? rows[0] : rows;
-  console.log(`[child/edit] ✅ child ${childId} updated by ${callerId}`);
   return res.status(200).json({ ok: true, child });
 }
 
-// ── action=get-parent-stats ───────────────────────────────────────────────────
 async function handleGetParentStats(req, res, serviceKey, callerId) {
   const { childIds } = req.body || {};
   if (!Array.isArray(childIds) || childIds.length === 0) {
     return res.status(400).json({ ok: false, error: 'childIds must be a non-empty array' });
   }
 
-  // Verify all requested childIds belong to this parent
-  const ownerRes  = await sbFetch(`profiles?parent_id=eq.${callerId}&select=id`, 'GET', undefined, serviceKey);
-  const ownedRows = ownerRes.ok ? await ownerRes.json() : [];
-  const ownedIds  = new Set((ownedRows || []).map(r => r.id));
+  let family;
+  try {
+    family = await fetchFamilyProfiles(sbFetch, serviceKey, callerId);
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Could not load children' });
+  }
+  const ownedIds = new Set(family.children.map((c) => c.id));
   ownedIds.add(callerId);
-  const verified  = childIds.filter(id => ownedIds.has(id));
+  const verified = childIds.filter((id) => ownedIds.has(id));
 
   if (verified.length === 0) {
     return res.status(403).json({ ok: false, error: 'No authorised children in request' });
@@ -225,7 +287,8 @@ async function handleGetParentStats(req, res, serviceKey, callerId) {
     sbFetch(`question_results?user_id=in.(${idList})&select=user_id,session_id,topic,correct`, 'GET', undefined, serviceKey),
   ]);
 
-  const sessions        = sessionsRes.ok ? await sessionsRes.json() : [];
+  const sessionsRaw     = sessionsRes.ok ? await sessionsRes.json() : [];
+  const sessions        = (Array.isArray(sessionsRaw) ? sessionsRaw : []).filter((s) => s && s.score != null);
   const progress        = progressRes.ok ? await progressRes.json() : [];
   const questionResultsRaw = qrRes.ok    ? await qrRes.json()       : [];
   const questionResults = normalizeQuestionResults(Array.isArray(questionResultsRaw) ? questionResultsRaw : []);
@@ -234,11 +297,9 @@ async function handleGetParentStats(req, res, serviceKey, callerId) {
   if (!progressRes.ok) console.error('[child/get-parent-stats] progress error:', progressRes.status);
   if (!qrRes.ok)       console.error('[child/get-parent-stats] question_results error:', qrRes.status);
 
-  console.log(`[child/get-parent-stats] parent:${callerId} children:${verified.length} sessions:${sessions.length} qr:${questionResults.length}`);
   return res.status(200).json({ ok: true, sessions, progress, questionResults });
 }
 
-// ── Router ────────────────────────────────────────────────────────────────────
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -259,6 +320,7 @@ export default async function handler(req, res) {
   switch (action) {
     case 'add':               return handleAdd(req, res, serviceKey, callerId);
     case 'edit':              return handleEdit(req, res, serviceKey, callerId);
+    case 'archive':           return handleArchive(req, res, serviceKey, callerId);
     case 'get-parent-stats':  return handleGetParentStats(req, res, serviceKey, callerId);
     default:                  return res.status(400).json({ ok: false, error: `Unknown action: ${action}` });
   }

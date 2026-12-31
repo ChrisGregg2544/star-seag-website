@@ -8,6 +8,13 @@
    Returns: { ok: true, sessionId } or { ok: false, error: string }
 ══════════════════════════════════════════════════════ */
 import { recomputeAndPersistProgress, resetQuietWeeks, fetchChildYearGroup, canonicalTopic } from '../lib/progress.js';
+import {
+  FREE_SPRINT_ALLOWANCE,
+  PRINTABLE_PAPERS_PER_WEEK,
+  hasPaidAccess,
+  subjectForPaperQuestion,
+} from '../lib/billing.js';
+import { fetchParentSubscription } from '../lib/family.js';
 
 export const config = { maxDuration: 20 };
 
@@ -71,6 +78,29 @@ async function handleSavePaper(req, res, serviceKey, parentId) {
   }
   if (!authorized) return res.status(403).json({ ok: false, error: 'Not authorised for this child' });
 
+  let parentSub;
+  try {
+    parentSub = await fetchParentSubscription(sbFetch, serviceKey, parentId);
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Could not check subscription' });
+  }
+  if (!hasPaidAccess(parentSub)) {
+    return res.status(402).json({ ok: false, error: 'Printable papers need an active subscription or trial.' });
+  }
+
+  const weekStart = new Date();
+  const day = weekStart.getDay();
+  weekStart.setDate(weekStart.getDate() - (day === 0 ? 6 : day - 1));
+  weekStart.setHours(0, 0, 0, 0);
+  const papersRes = await sbFetch(
+    `guardian_papers?child_id=eq.${childId}&generated_at=gte.${weekStart.toISOString()}&select=id`,
+    'GET', undefined, serviceKey
+  );
+  const paperRows = papersRes.ok ? await papersRes.json() : [];
+  if (Array.isArray(paperRows) && paperRows.length >= PRINTABLE_PAPERS_PER_WEEK) {
+    return res.status(429).json({ ok: false, error: 'This child has already printed 3 papers this week.' });
+  }
+
   // 0. Look up correct answers server-side (the client no longer sends them).
   //    Never allowed to break paper saving — on any failure, degrade to no map.
   const lookupIds = [...new Set(
@@ -97,20 +127,9 @@ async function handleSavePaper(req, res, serviceKey, parentId) {
   // Enrich the stored scoredQuestions with the looked-up answer
   const enrichedScored = scoredQuestions.map(q => ({ ...q, answer: answers[q.id]?.answer ?? null }));
 
-  // 1. INSERT session row (score=null — filled in when results submitted)
-  const sessionInsertRes = await sbFetch('sessions', 'POST', {
-    user_id: childId, session_type: 'real_life_test',
-    track: null, score: null, total_questions: 56,
-    english_score: null, maths_score: null,
-  }, serviceKey, { 'Prefer': 'return=representation' });
-
-  if (!sessionInsertRes.ok) {
-    const t = await sessionInsertRes.text();
-    console.error('[save-paper] sessions insert error:', t.slice(0, 200));
-    return res.status(500).json({ ok: false, error: 'Failed to create session' });
-  }
-  const [savedSession] = await sessionInsertRes.json();
-  const sessionId = savedSession?.id;
+  // Printing a paper must not create a completed session. The session row is
+  // written only when a parent submits results.
+  const sessionId = null;
 
   // 2. INSERT student_question_history (all 66 questions for dedup on future papers)
   const histIds = Array.isArray(historyQuestionIds) && historyQuestionIds.length
@@ -203,7 +222,8 @@ async function handleSubmitResults(req, res, serviceKey) {
   if (!Array.isArray(rows) || !rows.length)
     return res.status(404).json({ ok: false, error: 'Paper not found' });
 
-  const { child_id, session_id, questions: paperQs } = rows[0];
+  const { child_id, questions: paperQs } = rows[0];
+  let session_id = rows[0].session_id;
 
   // Build answer lookup: question_number → submitted answer
   const answerMap = {};
@@ -226,13 +246,37 @@ async function handleSubmitResults(req, res, serviceKey) {
     topicCorrect[q.topic] = (topicCorrect[q.topic] || 0) + (correct ? 1 : 0);
 
     qrRows.push({ session_id, user_id: child_id, question_id: q.id,
-      topic: q.topic, question_type: q.type, correct });
+      topic: canonicalTopic(q.topic) || q.topic, question_type: subjectForPaperQuestion(q), correct });
     resultDetails.push({ n: q.n, correct, submitted, expected: q.answer });
   }
 
   const topicsToReview = Object.keys(topicTotal).filter(t =>
     (topicCorrect[t] || 0) / topicTotal[t] < 0.70
   );
+
+  // Create the session now that results exist. Older papers may already have a
+  // placeholder session from print time — reuse that row when present.
+  if (!session_id) {
+    const profileRes = await sbFetch(`profiles?id=eq.${child_id}&select=year_group&limit=1`, 'GET', undefined, serviceKey);
+    const [childProfile] = profileRes.ok ? await profileRes.json() : [];
+    const insertRes = await sbFetch('sessions', 'POST', {
+      user_id: child_id, session_type: 'real_life_test',
+      track: childProfile?.year_group || null, score, total_questions: 56,
+      english_score: englishScore, maths_score: mathsScore,
+      completed_at: new Date().toISOString(),
+    }, serviceKey, { Prefer: 'return=representation' });
+    if (!insertRes.ok) {
+      const t = await insertRes.text();
+      console.error('[submit-results] sessions insert error:', t.slice(0, 200));
+      return res.status(500).json({ ok: false, error: 'Failed to save session results' });
+    }
+    const [savedSession] = await insertRes.json();
+    session_id = savedSession?.id;
+    await sbFetch(`guardian_papers?paper_code=eq.${cleanCode}`, 'PATCH',
+      { session_id }, serviceKey, { Prefer: 'return=minimal' });
+  }
+
+  for (const row of qrRows) row.session_id = session_id;
 
   // 1. DELETE any existing question_results for this session (supports re-submission)
   if (session_id) {
@@ -243,7 +287,11 @@ async function handleSubmitResults(req, res, serviceKey) {
   // 2. INSERT question_results with correct/incorrect values
   if (session_id && qrRows.length) {
     const qrRes = await sbFetch('question_results', 'POST', qrRows, serviceKey, { 'Prefer': 'return=minimal' });
-    if (!qrRes.ok) console.error('[submit-results] qr insert error:', (await qrRes.text()).slice(0, 200));
+    if (!qrRes.ok) {
+      const t = await qrRes.text();
+      console.error('[submit-results] qr insert error:', t.slice(0, 200));
+      return res.status(500).json({ ok: false, error: 'Failed to save per-question results' });
+    }
   }
 
   // 3. PATCH sessions row with final scores + completed_at
@@ -252,7 +300,10 @@ async function handleSubmitResults(req, res, serviceKey) {
       score, total_questions: 56, english_score: englishScore,
       maths_score: mathsScore, completed_at: new Date().toISOString(),
     }, serviceKey, { 'Prefer': 'return=minimal' });
-    if (!patchRes.ok) console.error('[submit-results] session PATCH error:', (await patchRes.text()).slice(0, 200));
+    if (!patchRes.ok) {
+      console.error('[submit-results] session PATCH error:', (await patchRes.text()).slice(0, 200));
+      return res.status(500).json({ ok: false, error: 'Failed to update session scores' });
+    }
   }
 
   // 4. Recompute + persist stars / streaks / badges / stage. Falls back to a
@@ -381,6 +432,29 @@ export default async function handler(req, res) {
     return res.status(403).json({ ok: false, error: 'Not authorised for this child' });
   }
 
+  let parentSub;
+  try {
+    parentSub = await fetchParentSubscription(sbFetch, serviceKey, parentId);
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Could not check subscription' });
+  }
+  const subscribed = hasPaidAccess(parentSub);
+  const sessionType = session.session_type;
+  if ((sessionType === 'full_mock' || sessionType === 'coached_mock' || sessionType === 'real_life_test') && !subscribed) {
+    return res.status(402).json({ ok: false, error: 'Full papers need an active subscription or trial.' });
+  }
+  if (!subscribed) {
+    const profileRes = await sbFetch(
+      `profiles?id=eq.${childId}&select=free_sprints_used`,
+      'GET', undefined, serviceKey
+    );
+    const [childProfile] = profileRes.ok ? await profileRes.json() : [];
+    const used = typeof childProfile?.free_sprints_used === 'number' ? childProfile.free_sprints_used : 0;
+    if (used >= FREE_SPRINT_ALLOWANCE) {
+      return res.status(402).json({ ok: false, error: 'Free practice allowance used. Ask a parent to subscribe.' });
+    }
+  }
+
   // 4. INSERT session row → need the generated id for subsequent rows
   const sessionRow = {
     user_id:         childId,
@@ -429,6 +503,7 @@ export default async function handler(req, res) {
     if (!qrRes.ok) {
       const text = await qrRes.text();
       console.error('[save-session] question_results insert error:', text.slice(0, 200));
+      return res.status(500).json({ ok: false, error: 'Failed to save question results' });
     }
   }
 
@@ -492,12 +567,7 @@ export default async function handler(req, res) {
   // 8. Server-side increment of free_sprints_used (not trusted from client)
   let newFreeSprintsUsed = null;
   try {
-    const parentSubRes = await sbFetch(
-      `parent_subscriptions?parent_id=eq.${parentId}&select=subscription_status`,
-      'GET', undefined, serviceKey
-    );
-    const [parentSub] = parentSubRes.ok ? await parentSubRes.json() : [];
-    const isSubscribed = ['active', 'trialing'].includes(parentSub?.subscription_status);
+    const isSubscribed = subscribed;
 
     if (!isSubscribed) {
       const profileRes = await sbFetch(

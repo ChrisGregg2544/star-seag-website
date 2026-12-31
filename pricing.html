@@ -348,14 +348,14 @@
   </div>
 
   <!-- TRIAL BADGE -->
-  <div class="trial-badge">
+  <div class="trial-badge" id="trial-badge">
     ✅ 7-day free trial — cancel anytime, no charge today
   </div>
 
   <!-- Free trial exhausted message -->
   <div class="free-limit-banner" id="free-limit-banner">
     <strong>You've used your 3 free sessions</strong>
-    <span>Subscribe to keep practising — your first 7 days are completely free.</span>
+    <span id="free-limit-trial-copy">Subscribe to keep practising — your first 7 days are completely free.</span>
   </div>
 
   <!-- PRICING CARD -->
@@ -381,7 +381,8 @@
         </div>
         <div class="price-period">per month</div>
         <div class="price-breakdown" id="price-breakdown" style="display:none;"></div>
-        <div class="price-trial">🎁 First 7 days completely free</div>
+        <p class="price-children-note" id="price-children-note" style="font-size:.82rem;color:#666;margin:8px 0 0;">£14.99 covers one child. Each extra child is +£10/month.</p>
+        <div class="price-trial" id="price-trial">🎁 First 7 days completely free</div>
         <div class="divider"></div>
         <ul class="features">
           <li><span class="feat-icon">✅</span> Unlimited Mini Mocks (10 questions for P6, 15 for P7)</li>
@@ -393,7 +394,7 @@
           <li><span class="feat-icon">✅</span> Works on any device — phone, tablet, laptop</li>
         </ul>
         <button class="btn-subscribe" id="btn-subscribe" onclick="startCheckout()">
-          <span class="btn-text">Start Free 7-Day Trial →</span>
+          <span class="btn-text" id="btn-subscribe-text">Start Free 7-Day Trial →</span>
           <span class="btn-loading">Setting up your trial…</span>
         </button>
         <div class="error-msg" id="error-msg"></div>
@@ -401,7 +402,7 @@
     </div>
 
     <p class="card-note">
-      No charge today. Cancel before 7 days and you won't be billed.<br>
+      <span id="card-note-trial">No charge today. Cancel before 7 days and you won't be billed.</span><br>
       Already have an account? <a href="login.html">Sign in here</a>
     </p>
   </div>
@@ -453,50 +454,67 @@
     document.getElementById('free-limit-banner').classList.add('visible');
   }
 
+  function applyTrialCopy(days, eligible) {
+    const n = Number(days) || 0;
+    const trialBadge = document.getElementById('trial-badge');
+    const priceTrial = document.getElementById('price-trial');
+    const btnText = document.getElementById('btn-subscribe-text');
+    const note = document.getElementById('card-note-trial');
+    const freeCopy = document.getElementById('free-limit-trial-copy');
+    if (!eligible || n <= 0) {
+      if (trialBadge) trialBadge.textContent = 'Cancel anytime. Billed monthly.';
+      if (priceTrial) priceTrial.textContent = 'Billed monthly. Cancel anytime.';
+      if (btnText) btnText.textContent = 'Subscribe →';
+      if (note) note.textContent = 'You will be charged today. Cancel anytime.';
+      if (freeCopy) freeCopy.textContent = 'Subscribe to keep practising.';
+      return;
+    }
+    const label = n === 1 ? '1-day' : n + '-day';
+    if (trialBadge) trialBadge.textContent = '✅ ' + label + ' free trial — cancel anytime, no charge today';
+    if (priceTrial) priceTrial.textContent = '🎁 First ' + n + ' days completely free';
+    if (btnText) btnText.textContent = 'Start Free ' + n + '-Day Trial →';
+    if (note) note.textContent = 'No charge today. Cancel before ' + n + ' days and you won\'t be billed.';
+    if (freeCopy) freeCopy.textContent = 'Subscribe to keep practising — your first ' + n + ' days are completely free.';
+  }
+
   window.addEventListener('DOMContentLoaded', async () => {
+    let trialDays = 7;
+    try {
+      const cfg = await fetch('/api/subscription?action=config').then(r => r.json());
+      if (cfg && cfg.trialDays != null) trialDays = cfg.trialDays;
+    } catch (_) {}
+    applyTrialCopy(trialDays, true);
+
     const { data } = await sb.auth.getSession();
     if (!data?.session?.user) return;
 
-    const userId = data.session.user.id;
     document.getElementById('logo-link').href = 'dashboard.html';
+    const token = data.session.access_token;
 
-    // Check subscription status
-    const { data: profile } = await sb
-      .from('profiles')
-      .select('subscription_status')
-      .eq('id', userId)
-      .single();
-
-    if (profile?.subscription_status === 'active' || profile?.subscription_status === 'trialing') {
-      document.getElementById('pricing-card').style.display = 'none';
-      document.getElementById('already-subscribed').classList.add('visible');
-      return;
-    }
-
-    // Count existing children to show the correct price
     try {
-      const { data: children } = await sb
-        .from('profiles')
-        .select('id')
-        .eq('parent_id', userId);
-
-      const childCount   = Array.isArray(children) ? children.length : 0;
-      const totalChildren = Math.max(1, childCount);
-      const amountPence  = 1499 + Math.max(0, totalChildren - 1) * 1000;
-      const amountGbp    = amountPence / 100;
-      const amountDisplay = Number.isInteger(amountGbp) ? String(amountGbp) : amountGbp.toFixed(2);
-
-      document.getElementById('price-amount').textContent  = amountDisplay;
-      document.getElementById('compare-price').textContent = `£${amountDisplay}/month`;
-
-      if (childCount > 0) {
-        const label = childCount === 1 ? '1 child' : `${childCount} children`;
-        const el = document.getElementById('price-breakdown');
-        el.textContent  = `(${label})`;
-        el.style.display = 'block';
+      const checkRes = await fetch('/api/subscription?action=check', {
+        headers: { 'Authorization': 'Bearer ' + token },
+      });
+      const check = checkRes.ok ? await checkRes.json() : {};
+      if (check.subscribed) {
+        document.getElementById('pricing-card').style.display = 'none';
+        document.getElementById('already-subscribed').classList.add('visible');
+        document.getElementById('trial-badge').style.display = 'none';
+        return;
       }
+
+      applyTrialCopy(check.trialDays != null ? check.trialDays : trialDays, check.trialEligible !== false && (check.trialDays || trialDays) > 0);
+
+      const childCount = Math.max(1, Number(check.childCount) || 1);
+      const amountDisplay = check.monthlyGbp || '14.99';
+      document.getElementById('price-amount').textContent  = amountDisplay;
+      document.getElementById('compare-price').textContent = '£' + amountDisplay + '/month';
+      const el = document.getElementById('price-breakdown');
+      const label = childCount === 1 ? '1 child' : childCount + ' children';
+      el.textContent  = '(' + label + ' · £14.99 for the first child + £10 for each extra child)';
+      el.style.display = 'block';
     } catch (err) {
-      console.warn('[pricing] child count fetch failed:', err.message);
+      console.warn('[pricing] subscription check failed:', err.message);
     }
   });
 
@@ -515,13 +533,18 @@
 
       const accessToken = sessionData?.session?.access_token || null;
 
+      if (!accessToken) {
+        window.location.href = 'login.html';
+        return;
+      }
+
       const res = await fetch('/api/subscription?action=create', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}),
+          'Authorization': `Bearer ${accessToken}`,
         },
-        body: JSON.stringify({ email: userEmail, userId })
+        body: JSON.stringify({})
       });
 
       const json = await res.json();
